@@ -13,6 +13,7 @@ import { Footer } from "./components/landing/Footer.jsx";
 import OnboardingFlow from "./components/onboarding/OnboardingFlow.jsx";
 import DashboardLayout from "./components/layout/DashboardLayout.jsx";
 import ProtectedRoute from "./components/layout/ProtectedRoute.jsx";
+import MoviesPage from "./pages/MoviesPage.jsx";
 import DiscoverPage from "./pages/DiscoverPage.jsx";
 import VibeMatchPage from "./pages/VibeMatchPage.jsx";
 import CommunitiesPage from "./pages/CommunitiesPage.jsx";
@@ -80,6 +81,7 @@ function AppContent() {
           <Route path="/dashboard/communities" element={<CommunitiesPage />} />
           <Route path="/dashboard/chat" element={<ChatPage />} />
           <Route path="/dashboard/profile" element={<ProfilePage />} />
+          <Route path="/movies" element={<MoviesPage />} />
         </Route>
       </Route>
     </Routes>

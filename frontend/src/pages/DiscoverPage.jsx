@@ -94,7 +94,7 @@ export default function DiscoverPage() {
               <motion.button 
                 key={category.id} 
                 whileTap={{ scale: 0.95 }} 
-                onClick={() => setActiveCategory(category.id)} 
+                onClick={() => category.id === "movies" ? navigate("/movies") : setActiveCategory(category.id)} 
                 className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium whitespace-nowrap ${isActive ? `bg-gradient-to-r ${category.color} text-white shadow-lg` : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'}`}
               >
                 <Icon className="w-5 h-5" />

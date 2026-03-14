@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     TMDB_API_KEY: Optional[str] = None
     TMDB_READ_ACCESS_TOKEN: Optional[str] = None
     
+    # Groq API
+    GROQ_API_KEY: Optional[str] = None
+    
     # Firebase (optional - can use credentials file instead)
     FIREBASE_PROJECT_ID: Optional[str] = None
     FIREBASE_PRIVATE_KEY: Optional[str] = None

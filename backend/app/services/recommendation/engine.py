@@ -166,6 +166,55 @@ async def get_category_data(
         return data_loader.get_sample_data(category, n=50)
 
 
+async def get_best_data(category: str, user_preferences: list, taste_vector: dict = None) -> list:
+    """Get best data source per category with guaranteed fallback"""
+
+    # Extract preferred genres from taste vector or preferences
+    preferred_genres = []
+    if taste_vector and isinstance(taste_vector, dict):
+        genre_weights = taste_vector.get("genre_weights", {})
+        preferred_genres = [
+            g for g, w in sorted(genre_weights.items(), key=lambda x: x[1], reverse=True)
+            if w > 0.3
+        ][:5]
+
+    if not preferred_genres:
+        for pref in user_preferences:
+            if isinstance(pref, str):
+                preferred_genres.append(pref)
+            elif isinstance(pref, dict) and pref.get("genre"):
+                preferred_genres.append(pref["genre"])
+
+    if category == "movies":
+        # Try TMDB first
+        try:
+            if preferred_genres:
+                items = await fetch_movies_by_genre(preferred_genres)
+            else:
+                items = await fetch_trending_movies()
+
+            if items:
+                logger.info(f"✅ TMDB returned {len(items)} movies")
+                return items
+        except Exception as e:
+            logger.error(f"TMDB failed: {e}")
+
+        # Fallback to Kaggle
+        logger.warning("⚠️ Falling back to Kaggle for movies")
+        return data_loader.get_sample_data(category, n=20)
+
+    elif category == "songs":
+        # Keep Kaggle for music — has Spotify IDs
+        items = data_loader.get_sample_data(category, n=100)
+        if preferred_genres and items:
+            filtered = [i for i in items if any(g.lower() in i.get("genre", "").lower() for g in preferred_genres)]
+            return filtered if len(filtered) >= 10 else items
+        return items
+
+    else:
+        return data_loader.get_sample_data(category, n=20)
+
+
 async def collaborative_filtering(
     user_id: str,
     category: str,
@@ -177,9 +226,9 @@ async def collaborative_filtering(
     Collaborative filtering algorithm using real Kaggle datasets and cosine similarity
     """
     logger.info(f"Generating recommendations for user {user_id}, category: {category}")
-    
+
     # Fetch data from best source per category
-    real_data = await get_category_data(category, user_preferences, taste_vector)
+    real_data = await get_best_data(category, user_preferences, taste_vector)
     
     # If no real data available, use mock data as fallback
     if not real_data:
@@ -234,90 +283,38 @@ async def collaborative_filtering(
     logger.info(f"Generated {len(recommendations)} recommendations with scores")
     return recommendations
 
-def calculate_recommendation_score(
-    item: Dict,
-    user_preferences: List[Dict],
-    user_feedback: List[Dict],
-    taste_vector: Dict = None
-) -> tuple[float, str]:
-    """
-    Calculate recommendation score using cosine similarity
-    Returns (score, match_reason)
-    """
-    # Get common feature space
-    all_features = get_common_features()
-    
-    # Build item feature vector
-    item_genres = [item.get("genre", "")]
-    item_description = item.get("description", "")
-    item_keywords = extract_keywords(item_description, max_keywords=5)
-    item_vector = build_feature_vector(item_genres, item_keywords, all_features)
-    
-    # Build user preference vector
-    user_genres = []
-    user_keywords = []
-    match_reasons = []
-    
-    # Extract from taste_vector if available
+def calculate_recommendation_score(item, user_preferences, user_feedback, taste_vector=None):
+    genre = item.get("genre", "").lower()
+    preferred_genres = []
+
     if taste_vector and isinstance(taste_vector, dict):
         genre_weights = taste_vector.get("genre_weights", {})
-        
-        # Build weighted user vector
-        user_vector = [0.0] * len(all_features)
-        for i, feature in enumerate(all_features):
-            # Check if feature matches any weighted genre
-            for genre, weight in genre_weights.items():
-                if genre.lower() == feature.lower():
-                    user_vector[i] = weight
-                    if weight > 0.5 and feature.lower() in [g.lower() for g in item_genres]:
-                        match_reasons.append(f"you love {genre}")
-        
-        # If no weighted vector, use binary
-        if sum(user_vector) == 0:
-            user_genres = list(genre_weights.keys())
-            user_vector = build_feature_vector(user_genres, [], all_features)
+        preferred_genres = [g.lower() for g in genre_weights.keys()]
+        weight = genre_weights.get(item.get("genre", ""), 0)
+        base_score = 0.70 + (weight * 0.25) if weight > 0 else 0.55
     else:
-        # Fallback: extract from preferences
         for pref in user_preferences:
-            if isinstance(pref, dict):
-                genre = pref.get("genre")
-                if genre:
-                    user_genres.append(genre)
-                    if genre.lower() == item.get("genre", "").lower():
-                        match_reasons.append(f"you like {genre}")
-            elif isinstance(pref, str):
-                user_genres.append(pref)
-                if pref.lower() == item.get("genre", "").lower():
-                    match_reasons.append(f"you like {pref}")
-        
-        user_vector = build_feature_vector(user_genres, user_keywords, all_features)
-    
-    # Calculate cosine similarity
-    if sum(user_vector) == 0:
-        # No user preferences, return base score
-        base_score = 0.7
+            g = pref if isinstance(pref, str) else pref.get("genre", "")
+            preferred_genres.append(g.lower())
+        base_score = 0.85 if genre in preferred_genres else 0.60
+
+    # Adjust for feedback
+    for f in user_feedback:
+        if f.get("genre", "").lower() == genre:
+            base_score = min(base_score + 0.03, 1.0) if f.get("liked") else max(base_score - 0.05, 0.0)
+
+    # Boost for TMDB popularity
+    popularity = item.get("popularity", 0) or 0
+    base_score = min(base_score + min(popularity / 5000, 0.05), 1.0)
+
+    # Reason
+    if genre in preferred_genres:
+        reason = f"Because you love {item.get('genre', 'this genre')}"
     else:
-        base_score = cosine_similarity(item_vector, user_vector)
-    
-    # Boost based on feedback
-    for feedback in user_feedback:
-        if isinstance(feedback, dict) and feedback.get("liked"):
-            base_score = min(base_score + 0.05, 1.0)
-    
-    # Generate match reason
-    if not match_reasons:
-        # Find matching keywords
-        item_keywords_set = set([k.lower() for k in item_keywords])
-        user_genres_set = set([g.lower() for g in user_genres])
-        common = item_keywords_set.intersection(user_genres_set)
-        if common:
-            match_reasons.append(f"matches your interest in {', '.join(list(common)[:2])}")
-        else:
-            match_reasons.append("recommended based on your taste profile")
-    
-    match_reason = "Because " + " and ".join(match_reasons[:2])
-    
-    return max(0.0, min(base_score, 1.0)), match_reason
+        reason = f"Trending in {item.get('genre', 'this category')}"
+
+    return round(base_score, 2), reason
+
 
 async def mood_based_recommendations(user_id: str, mood: str, category: str = None) -> List[Dict]:
     """

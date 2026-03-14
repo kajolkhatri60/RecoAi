@@ -1,6 +1,70 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { ThumbsUp, ThumbsDown, Sparkles, TrendingUp } from "lucide-react";
+import { ThumbsUp, ThumbsDown, Sparkles, TrendingUp, Film, Music, Book, Plane } from "lucide-react";
+
+const GENRE_GRADIENTS = {
+  action:      "from-red-700 to-orange-600",
+  thriller:    "from-gray-800 to-red-900",
+  horror:      "from-gray-900 to-purple-900",
+  comedy:      "from-yellow-500 to-orange-400",
+  romance:     "from-pink-500 to-rose-400",
+  drama:       "from-blue-700 to-indigo-600",
+  animation:   "from-cyan-500 to-blue-400",
+  documentary: "from-green-700 to-teal-600",
+  "sci-fi":    "from-indigo-700 to-purple-600",
+  fantasy:     "from-purple-700 to-pink-600",
+  adventure:   "from-emerald-600 to-cyan-500",
+  mystery:     "from-slate-700 to-gray-600",
+  default:     "from-purple-600 to-blue-600",
+};
+
+function getGradient(genre = "") {
+  const key = genre.toLowerCase().replace(/[^a-z-]/g, "");
+  return GENRE_GRADIENTS[key] || GENRE_GRADIENTS.default;
+}
+
+function CategoryIcon({ item }) {
+  if (item.source === "tmdb" || item.tmdb_link) return <Film className="w-12 h-12 text-white/40" />;
+  if (item.platform_name === "Spotify") return <Music className="w-12 h-12 text-white/40" />;
+  if (item.platform_name === "Goodreads") return <Book className="w-12 h-12 text-white/40" />;
+  return <Plane className="w-12 h-12 text-white/40" />;
+}
+
+function ImageWithFallback({ item }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <PlaceholderHeader item={item} />;
+  return (
+    <>
+      <img
+        src={item.poster_url}
+        alt={item.title}
+        className="w-full h-full object-cover"
+        onError={() => setFailed(true)}
+      />
+      <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-3">
+        <h3 className="text-base font-bold text-white leading-tight">{item.title}</h3>
+        <p className="text-xs text-white/70">
+          {item.genre}{item.artist ? ` · ${item.artist}` : ''}{item.author ? ` · ${item.author}` : ''}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function PlaceholderHeader({ item }) {
+  const gradient = getGradient(item.genre);
+  return (
+    <div className={`w-full h-full bg-gradient-to-br ${gradient} flex flex-col items-center justify-center gap-2 relative`}>
+      <CategoryIcon item={item} />
+      <div className="absolute bottom-0 left-0 right-0 p-3">
+        <h3 className="text-base font-bold text-white leading-tight">{item.title}</h3>
+        <p className="text-xs text-white/70">
+          {item.genre}{item.artist ? ` · ${item.artist}` : ''}{item.author ? ` · ${item.author}` : ''}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export default function RecommendationCard({ item, onFeedback, isDark }) {
   const [feedback, setFeedback] = useState(null);
@@ -11,48 +75,18 @@ export default function RecommendationCard({ item, onFeedback, isDark }) {
       animate={{ opacity: 1, y: 0 }} 
       className={`rounded-xl overflow-hidden shadow-lg ${isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white'}`}
     >
-      {/* Card Header — poster if available, gradient fallback */}
-      <div className="relative">
+      {/* Card Header — always fixed height, poster or styled placeholder */}
+      <div className="relative h-48 overflow-hidden">
         {item.poster_url ? (
-          <div className="relative h-48 overflow-hidden">
-            <img
-              src={item.poster_url}
-              alt={item.title}
-              className="w-full h-full object-cover"
-              onError={(e) => { e.target.style.display = 'none'; }}
-            />
-            {/* Score badge overlay */}
-            <div className="absolute top-2 right-2 flex items-center gap-1 bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
-              <Sparkles className="w-3 h-3 text-yellow-300" />
-              <span className="text-xs font-bold text-white">{Math.round(item.score * 100)}%</span>
-            </div>
-            {/* Title overlay at bottom of image */}
-            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-3">
-              <h3 className="text-base font-bold text-white leading-tight">{item.title}</h3>
-              <p className="text-xs text-white/70">
-                {item.genre}
-                {item.artist ? ` · ${item.artist}` : ''}
-                {item.author ? ` · ${item.author}` : ''}
-              </p>
-            </div>
-          </div>
+          <ImageWithFallback item={item} />
         ) : (
-          <div className={`p-4 bg-gradient-to-r from-purple-600 to-blue-600`}>
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <h3 className="text-lg font-bold text-white mb-1">{item.title}</h3>
-                <p className="text-sm text-white/80">
-                  {item.genre}
-                  {item.artist ? ` · ${item.artist}` : ''}
-                </p>
-              </div>
-              <div className="flex items-center gap-1 bg-white/20 px-3 py-1 rounded-full">
-                <Sparkles className="w-4 h-4 text-yellow-300" />
-                <span className="text-sm font-bold text-white">{Math.round(item.score * 100)}%</span>
-              </div>
-            </div>
-          </div>
+          <PlaceholderHeader item={item} />
         )}
+        {/* Score badge — always shown */}
+        <div className="absolute top-2 right-2 flex items-center gap-1 bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full z-10">
+          <Sparkles className="w-3 h-3 text-yellow-300" />
+          <span className="text-xs font-bold text-white">{Math.round(item.score * 100)}%</span>
+        </div>
       </div>
       
       <div className="p-4">

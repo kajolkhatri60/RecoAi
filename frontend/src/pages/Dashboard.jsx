@@ -2,6 +2,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "../context/ThemeContext";
 import { AuthContext } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
 import { Film, Music, Book, Plane, Sparkles, LogOut, User, Settings } from "lucide-react";
 import { recommendationAPI } from "../services/api";
 import RecommendationCard from "../components/recommendations/RecommendationCard";
@@ -16,6 +17,7 @@ const categories = [
 export default function Dashboard() {
   const { isDark } = useTheme();
   const { user, logout } = useContext(AuthContext);
+  const navigate = useNavigate();
   const [activeCategory, setActiveCategory] = useState("movies");
   const [activeMood, setActiveMood] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
@@ -112,7 +114,7 @@ export default function Dashboard() {
       </header>
       <main className="container mx-auto px-4 py-8">
         {/* Category Tabs */}
-        <div className="mb-8"><div className="flex gap-2 overflow-x-auto pb-2">{categories.map((category) => { const Icon = category.icon; const isActive = activeCategory === category.id; return (<motion.button key={category.id} whileTap={{ scale: 0.95 }} onClick={() => setActiveCategory(category.id)} className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium whitespace-nowrap ${isActive ? `bg-gradient-to-r ${category.color} text-white shadow-lg` : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'}`}><Icon className="w-5 h-5" />{category.name}</motion.button>); })}</div></div>
+        <div className="mb-8"><div className="flex gap-2 overflow-x-auto pb-2">{categories.map((category) => { const Icon = category.icon; const isActive = activeCategory === category.id; return (<motion.button key={category.id} whileTap={{ scale: 0.95 }} onClick={() => category.id === "movies" ? navigate("/movies") : setActiveCategory(category.id)} className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium whitespace-nowrap ${isActive ? `bg-gradient-to-r ${category.color} text-white shadow-lg` : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'}`}><Icon className="w-5 h-5" />{category.name}</motion.button>); })}</div></div>
         
         {/* NEW: Mood Selector */}
         <div className="mb-6">

@@ -14,11 +14,13 @@ import {
   Menu,
   X,
   Sun,
-  Moon
+  Moon,
+  Film
 } from "lucide-react";
 
 const navItems = [
   { id: "discover", name: "Discover", path: "/dashboard", icon: Sparkles },
+  { id: "movies", name: "Movies", path: "/movies", icon: Film },
   { id: "vibe-match", name: "Explore", path: "/dashboard/vibe-match", icon: MapPin },
   { id: "communities", name: "Communities", path: "/dashboard/communities", icon: Globe },
   { id: "chat", name: "Chat", path: "/dashboard/chat", icon: MessageCircle },
