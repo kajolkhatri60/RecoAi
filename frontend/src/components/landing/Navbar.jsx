@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Menu, X, Sun, Moon, Sparkles, LogOut, User, Settings } from "lucide-react";
 import { useTheme } from "../../context/ThemeContext.jsx";
@@ -15,6 +16,7 @@ const navItems = [
 export function Navbar() {
   const { isDark, toggleTheme } = useTheme();
   const { user, logout } = useContext(AuthContext);
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -137,7 +139,7 @@ export function Navbar() {
                         <button
                           onClick={() => {
                             setShowUserMenu(false);
-                            window.location.href = "/dashboard";
+                            navigate("/dashboard");
                           }}
                           className={`w-full px-4 py-3 text-left flex items-center gap-3 transition-colors ${
                             isDark 
@@ -271,7 +273,7 @@ export function Navbar() {
                     <button 
                       onClick={() => {
                         setIsOpen(false);
-                        window.location.href = "/dashboard";
+                        navigate("/dashboard");
                       }}
                       className="w-full py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg font-semibold shadow-lg"
                     >

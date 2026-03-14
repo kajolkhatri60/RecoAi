@@ -15,6 +15,7 @@ A full-stack application that provides personalized recommendations for movies, 
 ✅ User authentication (Email/Password + Google OAuth)  
 ✅ User preference learning across multiple categories  
 ✅ Personalized recommendations based on user taste  
+✅ **Real data from Kaggle datasets (45K+ movies, 600K+ songs, 10K+ books)**  
 ✅ Location-based travel suggestions  
 ✅ User feedback system to improve recommendations  
 
@@ -24,6 +25,7 @@ A full-stack application that provides personalized recommendations for movies, 
 ✅ Hybrid recommendation logic  
 ✅ Professional landing page with animations  
 ✅ Dark mode support  
+✅ **Kaggle API integration for real datasets**  
 
 ## Tech Stack
 
@@ -43,6 +45,9 @@ A full-stack application that provides personalized recommendations for movies, 
 - JWT Authentication (python-jose)
 - Password Hashing (bcrypt)
 - Pydantic (validation)
+- **Kaggle API (real datasets)**
+- **Pandas & NumPy (data processing)**
+- **Scikit-learn (ML algorithms)**
 
 ### Database
 - Firebase Firestore (NoSQL, Cloud-based)
@@ -186,6 +191,7 @@ npm run dev
 ### Setup Guides
 - 🚀 **START HERE:** `START_HERE_FIREBASE.md` - Quick start guide
 - 🔥 **Firebase Setup:** `FIREBASE_SETUP.md` - Detailed Firebase instructions
+- 📊 **Kaggle Setup:** `KAGGLE_QUICK_START.md` - Get real datasets (5 min)
 - 🔐 **Google OAuth:** `GOOGLE_OAUTH_SETUP.md` - Google sign-in setup
 - 📋 **What's Next:** `WHATS_NEXT.md` - Feature roadmap
 

@@ -28,3 +28,9 @@ Thumbs.db
 *.tmp
 *.temp
 node_modules/
+
+# Kaggle datasets (large files)
+backend/data/
+*.parquet
+*.csv
+kaggle.json

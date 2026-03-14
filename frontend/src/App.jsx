@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { AuthProvider, AuthContext } from "./context/AuthContext.jsx";
 import { useTheme } from "./context/ThemeContext.jsx";
@@ -11,7 +11,13 @@ import { About } from "./components/landing/About.jsx";
 import { CTA } from "./components/landing/CTA.jsx";
 import { Footer } from "./components/landing/Footer.jsx";
 import OnboardingFlow from "./components/onboarding/OnboardingFlow.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
+import DashboardLayout from "./components/layout/DashboardLayout.jsx";
+import ProtectedRoute from "./components/layout/ProtectedRoute.jsx";
+import DiscoverPage from "./pages/DiscoverPage.jsx";
+import VibeMatchPage from "./pages/VibeMatchPage.jsx";
+import CommunitiesPage from "./pages/CommunitiesPage.jsx";
+import ChatPage from "./pages/ChatPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
 
 function LandingPage() {
   const { isDark } = useTheme();
@@ -32,9 +38,20 @@ function LandingPage() {
 }
 
 function AppContent() {
-  const { user } = useContext(AuthContext);
+  const { user, justLoggedIn, setJustLoggedIn } = useContext(AuthContext);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
 
+  // Handle automatic navigation after login
+  useEffect(() => {
+    if (user && justLoggedIn && location.pathname === "/") {
+      setJustLoggedIn(false);
+      navigate("/dashboard");
+    }
+  }, [user, justLoggedIn, location.pathname, navigate, setJustLoggedIn]);
+
+  // Handle onboarding flow
   useEffect(() => {
     if (user && localStorage.getItem("needsOnboarding") === "true") {
       setShowOnboarding(true);
@@ -44,7 +61,7 @@ function AppContent() {
   const handleOnboardingComplete = () => {
     localStorage.removeItem("needsOnboarding");
     setShowOnboarding(false);
-    window.location.href = "/dashboard";
+    navigate("/dashboard");
   };
 
   if (showOnboarding) {
@@ -54,10 +71,17 @@ function AppContent() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route 
-        path="/dashboard" 
-        element={<Dashboard />} 
-      />
+      
+      {/* Protected Dashboard Routes */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<DashboardLayout />}>
+          <Route path="/dashboard" element={<DiscoverPage />} />
+          <Route path="/dashboard/vibe-match" element={<VibeMatchPage />} />
+          <Route path="/dashboard/communities" element={<CommunitiesPage />} />
+          <Route path="/dashboard/chat" element={<ChatPage />} />
+          <Route path="/dashboard/profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
     </Routes>
   );
 }

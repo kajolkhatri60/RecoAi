@@ -53,6 +53,15 @@ export const recommendationAPI = {
     return res.json();
   },
   
+  getMoodRecommendations: async (mood, category = null) => {
+    const res = await fetch(`${API_URL}/recommendations/mood`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ mood, category })
+    });
+    return res.json();
+  },
+  
   submitFeedback: async (feedbackData) => {
     const res = await fetch(`${API_URL}/recommendations/feedback`, {
       method: 'POST',
@@ -77,6 +86,57 @@ export const userAPI = {
       headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
       body: JSON.stringify(preferences)
     });
+    return res.json();
+  },
+
+  saveTasteVector: async (userId, tasteData) => {
+    const res = await fetch(`${API_URL}/users/${userId}/taste-vector`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify(tasteData)
+    });
+    if (!res.ok) {
+      throw new Error('Failed to save taste vector');
+    }
+    return res.json();
+  },
+
+  getProfileStats: async () => {
+    const res = await fetch(`${API_URL}/users/profile/stats`, {
+      headers: getAuthHeader()
+    });
+    if (!res.ok) throw new Error('Failed to fetch profile stats');
+    return res.json();
+  }
+};
+
+export const locationAPI = {
+  getNearbyPlaces: async (lat, lng, radius = 10000, mood = null, query = null) => {
+    const params = new URLSearchParams({ lat, lng, radius });
+    if (mood) params.append("mood", mood);
+    if (query) params.append("query", query);
+    const res = await fetch(`${API_URL}/recommendations/travel/nearby?${params}`, {
+      headers: getAuthHeader()
+    });
+    if (!res.ok) throw new Error('Failed to fetch nearby places');
+    return res.json();
+  },
+
+  submitPlaceFeedback: async (feedbackData) => {
+    const res = await fetch(`${API_URL}/recommendations/travel/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify(feedbackData)
+    });
+    if (!res.ok) throw new Error('Failed to submit place feedback');
+    return res.json();
+  },
+
+  getLikedPlaces: async () => {
+    const res = await fetch(`${API_URL}/recommendations/travel/liked`, {
+      headers: getAuthHeader()
+    });
+    if (!res.ok) throw new Error('Failed to fetch liked places');
     return res.json();
   }
 };

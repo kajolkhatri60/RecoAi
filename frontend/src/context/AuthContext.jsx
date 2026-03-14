@@ -6,6 +6,7 @@ export const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [justLoggedIn, setJustLoggedIn] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -28,19 +29,22 @@ export const AuthProvider = ({ children }) => {
 
   const login = (userData) => {
     setUser(userData);
+    setJustLoggedIn(true);
   };
 
   const register = (userData) => {
     setUser(userData);
+    setJustLoggedIn(true);
   };
 
   const logout = () => {
     localStorage.removeItem('token');
     setUser(null);
+    setJustLoggedIn(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, register, logout, loading, justLoggedIn, setJustLoggedIn }}>
       {children}
     </AuthContext.Provider>
   );

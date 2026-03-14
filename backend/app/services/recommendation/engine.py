@@ -1,118 +1,482 @@
 from app.config.firebase import get_db
+from app.services.data_loader import data_loader
+from app.services.tmdb_service import fetch_movies_by_genre, fetch_trending_movies
+from app.services.books_service import fetch_books_by_genre
+from app.utils.similarity import (
+    cosine_similarity, 
+    extract_keywords, 
+    build_feature_vector, 
+    get_common_features
+)
 from typing import List, Dict
-import random
+import logging
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+# Mood to genre mapping
+MOOD_GENRE_MAP = {
+    "hype": {
+        "movies": ["Action", "Thriller", "Adventure"],
+        "music": ["EDM", "Hip-Hop", "Rock", "Electronic"],
+        "books": ["Thriller", "Adventure", "Action"],
+        "tvShows": ["Action", "Thriller", "Crime"],
+        "travel": ["Adventure", "Urban", "Mountain"]
+    },
+    "chill": {
+        "movies": ["Comedy", "Romance", "Animation"],
+        "music": ["Jazz", "Acoustic", "Indie", "Lo-fi"],
+        "books": ["Fiction", "Romance", "Comedy"],
+        "tvShows": ["Comedy", "Slice-of-life", "Animation"],
+        "travel": ["Beach", "Park", "Relaxation"]
+    },
+    "slow": {
+        "movies": ["Drama", "Documentary", "Historical"],
+        "music": ["Lo-fi", "Soft Pop", "Classical", "Ambient"],
+        "books": ["Drama", "Literary Fiction", "Poetry"],
+        "tvShows": ["Drama", "Documentary"],
+        "travel": ["Café", "Nature", "Spiritual"]
+    },
+    "inspired": {
+        "movies": ["Documentary", "Biographical", "Historical"],
+        "music": ["Classical", "Instrumental", "World"],
+        "books": ["Philosophy", "Self-help", "Biography", "Non-fiction"],
+        "tvShows": ["Documentary", "Educational"],
+        "travel": ["Spiritual", "Mountain", "Cultural", "Historic"]
+    }
+}
 
 async def generate_recommendations(user_id: str, category: str) -> List[Dict]:
     """
     Generate personalized recommendations using collaborative filtering
-    and content-based algorithms
+    and content-based algorithms with cosine similarity
     """
-    db = get_db()
+    user_preferences = []
+    user_feedback = []
+    taste_vector = None
     
-    # Get user preferences and feedback
-    user_ref = db.collection('users').document(user_id)
-    user_doc = user_ref.get()
-    
-    if not user_doc.exists:
-        return []
-    
-    user = user_doc.to_dict()
-    user_preferences = user.get("preferences", {}).get(category, [])
-    
-    # Get user's past feedback for this category
-    feedback_ref = db.collection('feedback')
-    feedback_query = feedback_ref.where('user_id', '==', user_id).where('category', '==', category).limit(100)
-    user_feedback = [doc.to_dict() for doc in feedback_query.stream()]
+    try:
+        db = get_db()
+        
+        # Get user preferences and feedback
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+        
+        if user_doc.exists:
+            user = user_doc.to_dict()
+            user_preferences = user.get("preferences", {}).get(category, [])
+            taste_vector = user.get("taste_vector", None)
+            
+            # Get user's past feedback for this category
+            feedback_ref = db.collection('feedback')
+            feedback_query = feedback_ref.where('user_id', '==', user_id).where('category', '==', category).limit(100)
+            user_feedback = [doc.to_dict() for doc in feedback_query.stream()]
+            
+            logger.info(f"User {user_id} has {len(user_preferences)} preferences and {len(user_feedback)} feedback items")
+    except Exception as e:
+        logger.warning(f"Could not fetch user data from Firebase: {e}")
+        logger.info("Generating recommendations without user preferences")
     
     # Generate recommendations based on preferences and feedback
-    recommendations = await collaborative_filtering(user_id, category, user_preferences, user_feedback)
+    recommendations = await collaborative_filtering(
+        user_id, category, user_preferences, user_feedback, taste_vector
+    )
     
     return recommendations
+
+async def get_category_data(
+    category: str,
+    user_preferences: List,
+    taste_vector: Dict = None
+) -> List[Dict]:
+    """
+    Fetch data from the best source for each category.
+    Movies → TMDB API (live, genre-filtered, includes Bollywood)
+    Books → Google Books API (live, genre-filtered)
+    Music → Kaggle dataset (has Spotify IDs — keep this)
+    TV/Travel → Kaggle dataset fallback
+    """
+    
+    # Extract user's preferred genres
+    preferred_genres = []
+    if taste_vector and isinstance(taste_vector, dict):
+        genre_weights = taste_vector.get("genre_weights", {})
+        # Get genres with weight > 0.3, sorted by weight
+        preferred_genres = [
+            genre for genre, weight in
+            sorted(genre_weights.items(), key=lambda x: x[1], reverse=True)
+            if weight > 0.3
+        ][:5]
+    
+    if not preferred_genres and user_preferences:
+        for pref in user_preferences:
+            if isinstance(pref, str):
+                preferred_genres.append(pref)
+            elif isinstance(pref, dict):
+                g = pref.get("genre")
+                if g:
+                    preferred_genres.append(g)
+    
+    if category == "movies":
+        # Use TMDB API — live data, genre filtered
+        if preferred_genres:
+            items = await fetch_movies_by_genre(preferred_genres)
+        else:
+            # No preferences yet — return trending
+            items = await fetch_trending_movies()
+        
+        # Fallback to Kaggle if TMDB fails
+        if not items:
+            logger.warning("TMDB returned no results, falling back to Kaggle")
+            items = data_loader.get_sample_data(category, n=50)
+        return items
+    
+    elif category == "books":
+        # Use Google Books API — live data, genre filtered
+        if preferred_genres:
+            items = await fetch_books_by_genre(preferred_genres)
+        else:
+            items = await fetch_books_by_genre(["Fiction", "Thriller"])
+        
+        # Fallback to Kaggle if Google Books fails
+        if not items:
+            logger.warning("Google Books returned no results, falling back to Kaggle")
+            items = data_loader.get_sample_data(category, n=50)
+        return items
+    
+    elif category in ["songs", "music"]:
+        # Keep Kaggle dataset for music — it has Spotify track IDs
+        # But filter by user genre preferences
+        items = data_loader.get_sample_data(category, n=100)
+        
+        if preferred_genres and items:
+            # Filter by preferred genres
+            filtered = [
+                item for item in items
+                if any(g.lower() in item.get("genre", "").lower()
+                       for g in preferred_genres)
+            ]
+            # Return filtered if we got enough, else return all
+            return filtered if len(filtered) >= 10 else items
+        
+        return items
+    
+    else:
+        # tvShows, travel — use Kaggle fallback
+        return data_loader.get_sample_data(category, n=50)
+
 
 async def collaborative_filtering(
     user_id: str,
     category: str,
     user_preferences: List[Dict],
-    user_feedback: List[Dict]
+    user_feedback: List[Dict],
+    taste_vector: Dict = None
 ) -> List[Dict]:
     """
-    Collaborative filtering algorithm
-    This is a placeholder - integrate with actual ML models or APIs
+    Collaborative filtering algorithm using real Kaggle datasets and cosine similarity
     """
+    logger.info(f"Generating recommendations for user {user_id}, category: {category}")
     
-    # Mock recommendations based on category
-    mock_data = {
-        "movies": [
-            {"title": "The Shawshank Redemption", "genre": "Drama", "description": "Two imprisoned men bond over years"},
-            {"title": "Inception", "genre": "Sci-Fi", "description": "A thief who steals corporate secrets"},
-            {"title": "The Dark Knight", "genre": "Action", "description": "Batman faces the Joker"},
-        ],
-        "songs": [
-            {"title": "Bohemian Rhapsody", "genre": "Rock", "description": "Queen's masterpiece"},
-            {"title": "Imagine", "genre": "Pop", "description": "John Lennon's iconic song"},
-            {"title": "Billie Jean", "genre": "Pop", "description": "Michael Jackson classic"},
-        ],
-        "tvShows": [
-            {"title": "Breaking Bad", "genre": "Crime", "description": "A chemistry teacher turns to crime"},
-            {"title": "Game of Thrones", "genre": "Fantasy", "description": "Noble families fight for the throne"},
-            {"title": "Stranger Things", "genre": "Sci-Fi", "description": "Kids encounter supernatural forces"},
-        ],
-        "books": [
-            {"title": "1984", "genre": "Dystopian", "description": "George Orwell's classic"},
-            {"title": "To Kill a Mockingbird", "genre": "Fiction", "description": "Harper Lee's masterpiece"},
-            {"title": "The Great Gatsby", "genre": "Classic", "description": "F. Scott Fitzgerald's novel"},
-        ],
-        "travel": [
-            {"title": "Taj Mahal", "genre": "Monument", "description": "Iconic marble mausoleum in Agra"},
-            {"title": "Goa Beaches", "genre": "Beach", "description": "Beautiful beaches in Goa"},
-            {"title": "Himalayan Trek", "genre": "Mountain", "description": "Adventure in the Himalayas"},
-        ]
-    }
+    # Fetch data from best source per category
+    real_data = await get_category_data(category, user_preferences, taste_vector)
     
-    items = mock_data.get(category, [])
+    # If no real data available, use mock data as fallback
+    if not real_data:
+        logger.warning(f"Using mock data for {category}")
+        mock_data = {
+            "movies": [
+                {"title": "The Shawshank Redemption", "genre": "Drama", "description": "Two imprisoned men bond over years"},
+                {"title": "Inception", "genre": "Sci-Fi", "description": "A thief who steals corporate secrets"},
+                {"title": "The Dark Knight", "genre": "Action", "description": "Batman faces the Joker"},
+            ],
+            "songs": [
+                {"title": "Bohemian Rhapsody", "genre": "Rock", "description": "Queen's masterpiece"},
+                {"title": "Imagine", "genre": "Pop", "description": "John Lennon's iconic song"},
+                {"title": "Billie Jean", "genre": "Pop", "description": "Michael Jackson classic"},
+            ],
+            "tvShows": [
+                {"title": "Breaking Bad", "genre": "Crime", "description": "A chemistry teacher turns to crime"},
+                {"title": "Game of Thrones", "genre": "Fantasy", "description": "Noble families fight for the throne"},
+                {"title": "Stranger Things", "genre": "Sci-Fi", "description": "Kids encounter supernatural forces"},
+            ],
+            "books": [
+                {"title": "1984", "genre": "Dystopian", "description": "George Orwell's classic"},
+                {"title": "To Kill a Mockingbird", "genre": "Fiction", "description": "Harper Lee's masterpiece"},
+                {"title": "The Great Gatsby", "genre": "Classic", "description": "F. Scott Fitzgerald's novel"},
+            ],
+            "travel": [
+                {"title": "Taj Mahal", "genre": "Monument", "description": "Iconic marble mausoleum in Agra"},
+                {"title": "Goa Beaches", "genre": "Beach", "description": "Beautiful beaches in Goa"},
+                {"title": "Himalayan Trek", "genre": "Mountain", "description": "Adventure in the Himalayas"},
+            ]
+        }
+        items = mock_data.get(category, [])
+    else:
+        items = real_data
     
-    # Calculate scores based on user preferences
+    # Calculate scores based on user preferences using cosine similarity
     recommendations = []
     for item in items:
-        score = calculate_recommendation_score(item, user_preferences, user_feedback)
+        score, match_reason = calculate_recommendation_score(
+            item, user_preferences, user_feedback, taste_vector
+        )
         recommendations.append({
             **item,
             "score": score,
+            "reason": match_reason,
             "category": category
         })
     
     # Sort by score
     recommendations.sort(key=lambda x: x["score"], reverse=True)
     
+    logger.info(f"Generated {len(recommendations)} recommendations with scores")
     return recommendations
 
 def calculate_recommendation_score(
     item: Dict,
     user_preferences: List[Dict],
-    user_feedback: List[Dict]
-) -> float:
+    user_feedback: List[Dict],
+    taste_vector: Dict = None
+) -> tuple[float, str]:
     """
-    Calculate recommendation score based on user preferences and feedback
+    Calculate recommendation score using cosine similarity
+    Returns (score, match_reason)
     """
-    base_score = random.uniform(0.7, 0.99)
+    # Get common feature space
+    all_features = get_common_features()
     
-    # Boost score if genre matches user preferences
-    if user_preferences:
+    # Build item feature vector
+    item_genres = [item.get("genre", "")]
+    item_description = item.get("description", "")
+    item_keywords = extract_keywords(item_description, max_keywords=5)
+    item_vector = build_feature_vector(item_genres, item_keywords, all_features)
+    
+    # Build user preference vector
+    user_genres = []
+    user_keywords = []
+    match_reasons = []
+    
+    # Extract from taste_vector if available
+    if taste_vector and isinstance(taste_vector, dict):
+        genre_weights = taste_vector.get("genre_weights", {})
+        
+        # Build weighted user vector
+        user_vector = [0.0] * len(all_features)
+        for i, feature in enumerate(all_features):
+            # Check if feature matches any weighted genre
+            for genre, weight in genre_weights.items():
+                if genre.lower() == feature.lower():
+                    user_vector[i] = weight
+                    if weight > 0.5 and feature.lower() in [g.lower() for g in item_genres]:
+                        match_reasons.append(f"you love {genre}")
+        
+        # If no weighted vector, use binary
+        if sum(user_vector) == 0:
+            user_genres = list(genre_weights.keys())
+            user_vector = build_feature_vector(user_genres, [], all_features)
+    else:
+        # Fallback: extract from preferences
         for pref in user_preferences:
-            if pref.get("genre") == item.get("genre"):
-                base_score += 0.1
+            if isinstance(pref, dict):
+                genre = pref.get("genre")
+                if genre:
+                    user_genres.append(genre)
+                    if genre.lower() == item.get("genre", "").lower():
+                        match_reasons.append(f"you like {genre}")
+            elif isinstance(pref, str):
+                user_genres.append(pref)
+                if pref.lower() == item.get("genre", "").lower():
+                    match_reasons.append(f"you like {pref}")
+        
+        user_vector = build_feature_vector(user_genres, user_keywords, all_features)
     
-    # Adjust based on feedback
+    # Calculate cosine similarity
+    if sum(user_vector) == 0:
+        # No user preferences, return base score
+        base_score = 0.7
+    else:
+        base_score = cosine_similarity(item_vector, user_vector)
+    
+    # Boost based on feedback
     for feedback in user_feedback:
-        if feedback.get("liked"):
-            base_score += 0.05
+        if isinstance(feedback, dict) and feedback.get("liked"):
+            base_score = min(base_score + 0.05, 1.0)
     
-    return min(base_score, 1.0)
+    # Generate match reason
+    if not match_reasons:
+        # Find matching keywords
+        item_keywords_set = set([k.lower() for k in item_keywords])
+        user_genres_set = set([g.lower() for g in user_genres])
+        common = item_keywords_set.intersection(user_genres_set)
+        if common:
+            match_reasons.append(f"matches your interest in {', '.join(list(common)[:2])}")
+        else:
+            match_reasons.append("recommended based on your taste profile")
+    
+    match_reason = "Because " + " and ".join(match_reasons[:2])
+    
+    return max(0.0, min(base_score, 1.0)), match_reason
 
-async def mood_based_recommendations(user_id: str, mood: str) -> List[Dict]:
+async def mood_based_recommendations(user_id: str, mood: str, category: str = None) -> List[Dict]:
     """
     Generate recommendations based on user's current mood
-    Bonus feature for future implementation
+    Maps moods to genre filters: hype, chill, slow, inspired
     """
-    # Placeholder for mood-based logic
-    return []
+    logger.info(f"Generating mood-based recommendations for user {user_id}, mood: {mood}")
+    
+    if mood not in MOOD_GENRE_MAP:
+        logger.warning(f"Unknown mood: {mood}, defaulting to 'chill'")
+        mood = "chill"
+    
+    # Get mood-specific genres
+    mood_genres = MOOD_GENRE_MAP[mood]
+    
+    # If category specified, use only that category
+    if category and category in mood_genres:
+        categories_to_check = [category]
+    else:
+        # Check all categories
+        categories_to_check = ["movies", "music", "books", "tvShows", "travel"]
+    
+    all_recommendations = []
+    
+    for cat in categories_to_check:
+        # Get recommendations for this category
+        try:
+            recs = await generate_recommendations(user_id, cat)
+            
+            # Filter by mood-appropriate genres
+            mood_appropriate_genres = mood_genres.get(cat, [])
+            filtered_recs = [
+                rec for rec in recs 
+                if any(genre.lower() in rec.get("genre", "").lower() 
+                       for genre in mood_appropriate_genres)
+            ]
+            
+            # Add mood context to reason
+            for rec in filtered_recs:
+                rec["reason"] = f"Perfect for {mood} mood: " + rec.get("reason", "")
+                rec["mood"] = mood
+            
+            all_recommendations.extend(filtered_recs[:10])  # Top 10 per category
+            
+        except Exception as e:
+            logger.error(f"Error getting recommendations for {cat}: {e}")
+            continue
+    
+    # Sort by score and return top results
+    all_recommendations.sort(key=lambda x: x.get("score", 0), reverse=True)
+    
+    # Update user's mood history
+    try:
+        db = get_db()
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+        
+        if user_doc.exists:
+            user_data = user_doc.to_dict()
+            taste_vector = user_data.get("taste_vector", {})
+            mood_history = taste_vector.get("mood_history", [])
+            
+            # Add new mood and keep last 10
+            mood_history.append(mood)
+            mood_history = mood_history[-10:]
+            
+            # Update taste vector
+            taste_vector["mood_history"] = mood_history
+            taste_vector["updated_at"] = datetime.utcnow().isoformat()
+            
+            user_ref.update({"taste_vector": taste_vector})
+            logger.info(f"Updated mood history for user {user_id}")
+    except Exception as e:
+        logger.warning(f"Could not update mood history: {e}")
+    
+    logger.info(f"Generated {len(all_recommendations)} mood-based recommendations")
+    return all_recommendations[:30]  # Return top 30
+
+
+async def update_taste_vector(user_id: str, feedback_item: Dict) -> bool:
+    """
+    Update user's TasteVector based on feedback (like/dislike)
+    Increases genre weight by 0.1 on like, decreases by 0.05 on dislike
+    """
+    try:
+        db = get_db()
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+        
+        if not user_doc.exists:
+            logger.warning(f"User {user_id} not found")
+            return False
+        
+        user_data = user_doc.to_dict()
+        taste_vector = user_data.get("taste_vector", {})
+        
+        # Initialize if empty
+        if not taste_vector:
+            taste_vector = {
+                "genre_weights": {},
+                "energy_preference": 0.5,
+                "domain_scores": {
+                    "movies": [],
+                    "music": [],
+                    "books": [],
+                    "tvShows": [],
+                    "travel": []
+                },
+                "mood_history": [],
+                "updated_at": datetime.utcnow().isoformat()
+            }
+        
+        # Get genre weights
+        genre_weights = taste_vector.get("genre_weights", {})
+        
+        # Extract genre from feedback item
+        genre = feedback_item.get("genre", "")
+        liked = feedback_item.get("liked", False)
+        category = feedback_item.get("category", "")
+        
+        if not genre:
+            logger.warning("No genre in feedback item")
+            return False
+        
+        # Update genre weight
+        current_weight = genre_weights.get(genre, 0.5)
+        
+        if liked:
+            new_weight = min(current_weight + 0.1, 1.0)
+            logger.info(f"Increasing weight for {genre}: {current_weight:.2f} -> {new_weight:.2f}")
+        else:
+            new_weight = max(current_weight - 0.05, 0.0)
+            logger.info(f"Decreasing weight for {genre}: {current_weight:.2f} -> {new_weight:.2f}")
+        
+        genre_weights[genre] = new_weight
+        
+        # Update domain scores
+        domain_scores = taste_vector.get("domain_scores", {})
+        if category in domain_scores:
+            category_genres = domain_scores[category]
+            if liked and genre not in category_genres:
+                category_genres.append(genre)
+            elif not liked and genre in category_genres:
+                category_genres.remove(genre)
+            domain_scores[category] = category_genres
+        
+        # Update taste vector
+        taste_vector["genre_weights"] = genre_weights
+        taste_vector["domain_scores"] = domain_scores
+        taste_vector["updated_at"] = datetime.utcnow().isoformat()
+        
+        # Save to Firestore
+        user_ref.update({"taste_vector": taste_vector})
+        
+        logger.info(f"Updated taste vector for user {user_id}")
+        return True
+        
+    except Exception as e:
+        logger.error(f"Error updating taste vector: {e}")
+        import traceback
+        traceback.print_exc()
+        return False

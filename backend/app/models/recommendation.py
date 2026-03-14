@@ -7,6 +7,19 @@ class RecommendationItem(BaseModel):
     description: Optional[str] = None
     genre: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = {}
+    platform_link: Optional[str] = None
+    platform_name: Optional[str] = None
+    platform_action: Optional[str] = None
+    platform_color: Optional[str] = None
+    tmdb_link: Optional[str] = None
+    amazon_link: Optional[str] = None
+    isbn: Optional[str] = None
+    artist: Optional[str] = None
+    release_date: Optional[str] = None
+    vote_average: Optional[float] = None
+    poster_url: Optional[str] = None
+    source: Optional[str] = None
+    preview_link: Optional[str] = None
 
 class Feedback(BaseModel):
     liked: Optional[bool] = None

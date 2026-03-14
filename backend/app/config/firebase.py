@@ -39,6 +39,14 @@ def initialize_firebase():
 
 def get_db():
     """Get Firestore database instance"""
+    global db
+    if db is None:
+        # Try to initialize if not already done
+        try:
+            db = initialize_firebase()
+        except:
+            pass
+    
     if db is None:
         raise Exception("Firebase not initialized. Please check Firebase setup.")
     return db

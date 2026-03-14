@@ -2,8 +2,9 @@
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "../context/ThemeContext";
 import { AuthContext } from "../context/AuthContext";
-import { Film, Music, Book, Plane, ThumbsUp, ThumbsDown, Sparkles, TrendingUp, LogOut, User, Settings } from "lucide-react";
+import { Film, Music, Book, Plane, Sparkles, LogOut, User, Settings } from "lucide-react";
 import { recommendationAPI } from "../services/api";
+import RecommendationCard from "../components/recommendations/RecommendationCard";
 
 const categories = [
   { id: "movies", name: "Movies", icon: Film, color: "from-purple-600 to-pink-600" },
@@ -12,61 +13,33 @@ const categories = [
   { id: "travel", name: "Travel", icon: Plane, color: "from-orange-600 to-red-600" },
 ];
 
-function RecommendationCard({ item, onFeedback, isDark }) {
-  const [feedback, setFeedback] = useState(null);
-  const [showReason, setShowReason] = useState(false);
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className={`rounded-xl overflow-hidden shadow-lg ${isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white'}`}>
-      <div className={`p-4 bg-gradient-to-r from-purple-600 to-blue-600`}>
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <h3 className="text-lg font-bold text-white mb-1">{item.title}</h3>
-            <p className="text-sm text-white/80">{item.genre}</p>
-          </div>
-          <div className="flex items-center gap-1 bg-white/20 px-3 py-1 rounded-full">
-            <Sparkles className="w-4 h-4 text-yellow-300" />
-            <span className="text-sm font-bold text-white">{Math.round(item.score * 100)}%</span>
-          </div>
-        </div>
-      </div>
-      <div className="p-4">
-        <p className={`text-sm mb-4 ${isDark ? 'text-gray-300' : 'text-gray-600'}`}>{item.description}</p>
-        <button onClick={() => setShowReason(!showReason)} className={`text-xs font-medium mb-3 flex items-center gap-1 ${isDark ? 'text-purple-400' : 'text-purple-600'}`}>
-          <TrendingUp className="w-3 h-3" />Why we recommend this
-        </button>
-        <AnimatePresence>
-          {showReason && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className={`text-xs mb-4 p-3 rounded-lg ${isDark ? 'bg-gray-700/50 text-gray-300' : 'bg-purple-50 text-gray-700'}`}>
-              {item.reason || "Based on your preferences"}
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <div className="flex gap-2">
-          <motion.button whileTap={{ scale: 0.95 }} onClick={() => { setFeedback(true); onFeedback(item, true); }} disabled={feedback !== null} className={`flex-1 py-2 px-4 rounded-lg font-medium text-sm flex items-center justify-center gap-2 ${feedback === true ? 'bg-green-600 text-white' : isDark ? 'bg-gray-700 hover:bg-green-600 text-gray-300' : 'bg-gray-100 hover:bg-green-600 text-gray-700'}`}>
-            <ThumbsUp className="w-4 h-4" />{feedback === true ? 'Liked' : 'Like'}
-          </motion.button>
-          <motion.button whileTap={{ scale: 0.95 }} onClick={() => { setFeedback(false); onFeedback(item, false); }} disabled={feedback !== null} className={`flex-1 py-2 px-4 rounded-lg font-medium text-sm flex items-center justify-center gap-2 ${feedback === false ? 'bg-red-600 text-white' : isDark ? 'bg-gray-700 hover:bg-red-600 text-gray-300' : 'bg-gray-100 hover:bg-red-600 text-gray-700'}`}>
-            <ThumbsDown className="w-4 h-4" />{feedback === false ? 'Disliked' : 'Dislike'}
-          </motion.button>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
 export default function Dashboard() {
   const { isDark } = useTheme();
   const { user, logout } = useContext(AuthContext);
   const [activeCategory, setActiveCategory] = useState("movies");
+  const [activeMood, setActiveMood] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
-  useEffect(() => { loadRecommendations(activeCategory); }, [activeCategory]);
+  const moods = [
+    { id: "hype", name: "Hype", emoji: "🔥", color: "from-red-500 to-orange-500" },
+    { id: "chill", name: "Chill", emoji: "😌", color: "from-blue-500 to-cyan-500" },
+    { id: "slow", name: "Slow", emoji: "🌙", color: "from-purple-500 to-pink-500" },
+    { id: "inspired", name: "Inspired", emoji: "✨", color: "from-yellow-500 to-green-500" },
+  ];
+
+  useEffect(() => { 
+    if (activeMood) {
+      loadMoodRecommendations(activeMood);
+    } else {
+      loadRecommendations(activeCategory); 
+    }
+  }, [activeCategory, activeMood]);
 
   const loadRecommendations = async (category) => {
     setLoading(true);
+    setActiveMood(null);
     try {
       const data = await recommendationAPI.getRecommendations(category);
       setRecommendations(data);
@@ -78,9 +51,29 @@ export default function Dashboard() {
     }
   };
 
+  const loadMoodRecommendations = async (mood) => {
+    setLoading(true);
+    try {
+      const response = await recommendationAPI.getMoodRecommendations(mood, activeCategory);
+      setRecommendations(response.recommendations || []);
+    } catch (error) {
+      console.error("Error:", error);
+      setRecommendations([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleFeedback = async (item, liked) => {
     try {
-      await recommendationAPI.submitFeedback({ category: activeCategory, item_id: item.title, liked, rating: liked ? 5 : 1 });
+      await recommendationAPI.submitFeedback({ 
+        category: activeCategory, 
+        item_id: item.id || item.title, 
+        liked, 
+        rating: liked ? 5 : 1,
+        genre: item.genre
+      });
+      console.log("✅ Feedback submitted and taste vector updated!");
     } catch (error) {
       console.error("Error:", error);
     }
@@ -118,7 +111,44 @@ export default function Dashboard() {
         </div>
       </header>
       <main className="container mx-auto px-4 py-8">
+        {/* Category Tabs */}
         <div className="mb-8"><div className="flex gap-2 overflow-x-auto pb-2">{categories.map((category) => { const Icon = category.icon; const isActive = activeCategory === category.id; return (<motion.button key={category.id} whileTap={{ scale: 0.95 }} onClick={() => setActiveCategory(category.id)} className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium whitespace-nowrap ${isActive ? `bg-gradient-to-r ${category.color} text-white shadow-lg` : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'}`}><Icon className="w-5 h-5" />{category.name}</motion.button>); })}</div></div>
+        
+        {/* NEW: Mood Selector */}
+        <div className="mb-6">
+          <h3 className={`text-sm font-semibold mb-3 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+            Filter by mood:
+          </h3>
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setActiveMood(null)}
+              className={`px-4 py-2 rounded-lg font-medium text-sm whitespace-nowrap ${
+                !activeMood 
+                  ? isDark ? 'bg-gray-700 text-white' : 'bg-gray-200 text-gray-900'
+                  : isDark ? 'bg-gray-800 text-gray-400' : 'bg-white text-gray-600 border'
+              }`}
+            >
+              All
+            </motion.button>
+            {moods.map((mood) => (
+              <motion.button
+                key={mood.id}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setActiveMood(mood.id)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm whitespace-nowrap ${
+                  activeMood === mood.id
+                    ? `bg-gradient-to-r ${mood.color} text-white shadow-lg`
+                    : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'
+                }`}
+              >
+                <span>{mood.emoji}</span>
+                {mood.name}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+        
         <div>
           <div className="flex items-center justify-between mb-6">
             <h2 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Recommended {activeCategoryData?.name} for You</h2>
