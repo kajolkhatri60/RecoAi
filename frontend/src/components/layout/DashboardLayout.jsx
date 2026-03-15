@@ -1,30 +1,30 @@
-import { useState, useContext, useEffect } from "react";
+import { useState, useContext, useEffect, useRef } from "react";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "../../context/ThemeContext";
 import { AuthContext } from "../../context/AuthContext";
-import { 
-  Sparkles, 
-  MapPin, 
-  Globe, 
-  MessageCircle, 
-  User, 
-  Settings, 
-  LogOut,
-  Menu,
-  X,
-  Sun,
-  Moon,
-  Film
+import {
+  Sparkles, MapPin, Globe, MessageCircle, User,
+  LogOut, Menu, X, Sun, Moon,
+  Film, Music, Book, Plane, ChevronDown, Tv, Zap, Swords,
 } from "lucide-react";
+import JustOneButton from "../features/JustOneButton.jsx";
+
+const discoverItems = [
+  { id: "movies",     name: "Movies",      icon: Film,    action: "navigate", target: "/movies" },
+  { id: "songs",      name: "Songs",       icon: Music,   action: "navigate", target: "/songs" },
+  { id: "music-vibe", name: "Music Vibe",  icon: Music,   action: "navigate", target: "/music-vibe" },
+  { id: "tvshows",    name: "TV Shows",    icon: Tv,      action: "navigate", target: "/tvshows" },
+  { id: "books",      name: "Books",       icon: Book,    action: "category", target: "books" },
+  { id: "travel",     name: "Travel",      icon: Plane,   action: "navigate", target: "/travel" },
+];
 
 const navItems = [
-  { id: "discover", name: "Discover", path: "/dashboard", icon: Sparkles },
-  { id: "movies", name: "Movies", path: "/movies", icon: Film },
-  { id: "vibe-match", name: "Explore", path: "/dashboard/vibe-match", icon: MapPin },
-  { id: "communities", name: "Communities", path: "/dashboard/communities", icon: Globe },
-  { id: "chat", name: "Chat", path: "/dashboard/chat", icon: MessageCircle },
-  { id: "profile", name: "My Profile", path: "/dashboard/profile", icon: User },
+  { id: "arc",         name: "The Arc",      path: "/dashboard/arc",         icon: Zap },
+  { id: "clash",       name: "Taste Clash",  path: "/dashboard/clash",       icon: Swords },
+  { id: "vibe-match",  name: "Explore",      path: "/dashboard/vibe-match",  icon: MapPin },
+  { id: "communities", name: "Communities",  path: "/dashboard/communities", icon: Globe },
+  { id: "chat",        name: "Chat",         path: "/dashboard/chat",        icon: MessageCircle },
 ];
 
 export default function DashboardLayout() {
@@ -32,200 +32,246 @@ export default function DashboardLayout() {
   const { user, logout } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
-  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showUserMenu, setShowUserMenu]     = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showDiscoverMenu, setShowDiscoverMenu] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [toast, setToast] = useState(null);
+  const discoverRef = useRef(null);
+  const userMenuRef = useRef(null);
 
   const isActive = (path) => location.pathname === path;
+  const isDiscoverActive = ["/dashboard", "/movies", "/songs", "/tvshows"].includes(location.pathname);
 
-  const handleLogout = () => {
-    logout();
-    navigate("/");
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (showUserMenu && userMenuRef.current && !userMenuRef.current.contains(e.target)) setShowUserMenu(false);
+      if (showDiscoverMenu && discoverRef.current && !discoverRef.current.contains(e.target)) setShowDiscoverMenu(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [showUserMenu, showDiscoverMenu]);
+
+  const handleLogout = () => { logout(); navigate("/"); };
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2500);
   };
 
-  // Close user menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (showUserMenu && !event.target.closest('.user-menu-container')) {
-        setShowUserMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showUserMenu]);
+  const handleDiscoverItem = (item) => {
+    setShowDiscoverMenu(false);
+    setShowMobileMenu(false);
+    if (item.action === "navigate") navigate(item.target);
+    else navigate(`/dashboard?category=${item.target}`);
+  };
 
   return (
-    <div className={`min-h-screen ${isDark ? 'bg-gradient-to-br from-slate-950 via-purple-950/20 to-slate-950' : 'bg-gradient-to-br from-purple-50 via-white to-blue-50'}`}>
-      {/* Top Header */}
-      <header className={`sticky top-0 z-50 backdrop-blur-xl border-b ${isDark ? 'bg-gray-900/80 border-gray-800' : 'bg-white/80 border-gray-200'}`}>
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between h-16">
-            {/* Logo */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-white" />
+    <div className="min-h-screen bg-[#141414] text-white">
+      {/* ── Netflix-style Navbar ── */}
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+          scrolled ? "bg-[#141414]" : "bg-gradient-to-b from-black/80 to-transparent"
+        }`}
+      >
+        <div className="px-4 md:px-12 h-16 flex items-center justify-between">
+          {/* Logo */}
+          <div className="flex items-center gap-8">
+            <button onClick={() => navigate("/movies")} className="flex items-center gap-2 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center">
+                <Sparkles className="w-4 h-4 text-white" />
               </div>
-              <div>
-                <h1 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>RecoAI</h1>
-              </div>
-            </div>
+              <span className="text-red-600 font-black text-xl tracking-tight">RecoAI</span>
+            </button>
 
-            {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-2">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.path);
-                return (
-                  <motion.button
-                    key={item.id}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => navigate(item.path)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
-                      active
-                        ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-lg'
-                        : isDark
-                        ? 'text-gray-300 hover:bg-gray-800'
-                        : 'text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.name}</span>
-                  </motion.button>
-                );
-              })}
-            </nav>
-
-            {/* Right Actions */}
-            <div className="flex items-center gap-3">
-              {/* Theme Toggle */}
-              <motion.button
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={toggleTheme}
-                className={`p-2 rounded-lg transition-colors ${
-                  isDark 
-                    ? 'bg-gray-800 hover:bg-gray-700 text-yellow-400' 
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                }`}
-              >
-                {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-              </motion.button>
-
-              {/* User Menu - Desktop */}
-              <div className="hidden md:block relative user-menu-container">
-                <motion.button
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => setShowUserMenu(!showUserMenu)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg ${isDark ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}
+            {/* Desktop nav */}
+            <nav className="hidden md:flex items-center gap-1">
+              {/* Discover dropdown */}
+              <div ref={discoverRef} className="relative">
+                <button
+                  onClick={() => setShowDiscoverMenu(v => !v)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-colors ${
+                    isDiscoverActive ? "text-white" : "text-gray-300 hover:text-white"
+                  }`}
                 >
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center text-white font-bold text-sm">
-                    {user?.name?.charAt(0).toUpperCase() || 'U'}
-                  </div>
-                  <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                    {user?.name || 'User'}
-                  </span>
-                </motion.button>
-
+                  Discover
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showDiscoverMenu ? "rotate-180" : ""}`} />
+                </button>
                 <AnimatePresence>
-                  {showUserMenu && (
+                  {showDiscoverMenu && (
                     <motion.div
-                      initial={{ opacity: 0, y: -10 }}
+                      initial={{ opacity: 0, y: -6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      className={`absolute right-0 mt-2 w-48 rounded-lg shadow-lg overflow-hidden ${isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-200'}`}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.12 }}
+                      className="absolute top-full left-0 mt-2 w-48 bg-[#1a1a1a] border border-white/10 rounded-xl shadow-2xl overflow-hidden"
                     >
-                      <button
-                        onClick={() => {
-                          navigate('/dashboard/profile');
-                          setShowUserMenu(false);
-                        }}
-                        className={`w-full px-4 py-3 text-left flex items-center gap-3 ${isDark ? 'hover:bg-gray-700 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}
-                      >
-                        <Settings className="w-4 h-4" />
-                        <span className="text-sm">Settings</span>
-                      </button>
-                      <div className={`border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`} />
-                      <button
-                        onClick={handleLogout}
-                        className={`w-full px-4 py-3 text-left flex items-center gap-3 ${isDark ? 'hover:bg-red-900/20 text-red-400' : 'hover:bg-red-50 text-red-600'}`}
-                      >
-                        <LogOut className="w-4 h-4" />
-                        <span className="text-sm">Logout</span>
-                      </button>
+                      {discoverItems.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.id}
+                            onClick={() => handleDiscoverItem(item)}
+                            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+                          >
+                            <Icon className="w-4 h-4 text-red-500" />
+                            {item.name}
+                          </button>
+                        );
+                      })}
                     </motion.div>
                   )}
                 </AnimatePresence>
               </div>
 
-              {/* Mobile Menu Button */}
-              <motion.button
-                whileTap={{ scale: 0.9 }}
-                onClick={() => setShowMobileMenu(!showMobileMenu)}
-                className={`md:hidden p-2 rounded-lg ${isDark ? 'bg-gray-800' : 'bg-gray-100'}`}
-              >
-                {showMobileMenu ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-              </motion.button>
-            </div>
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => navigate(item.path)}
+                  className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
+                    isActive(item.path) ? "text-white" : "text-gray-300 hover:text-white"
+                  }`}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </nav>
           </div>
 
-          {/* Mobile Navigation Dropdown */}
-          <AnimatePresence>
-            {showMobileMenu && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="md:hidden border-t border-gray-800 py-4"
+          {/* Right side */}
+          <div className="flex items-center gap-3">
+            {/* Theme toggle */}
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-full hover:bg-white/10 transition-colors text-gray-300 hover:text-white"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            {/* User avatar */}
+            <div ref={userMenuRef} className="relative hidden md:block">
+              <button
+                onClick={() => setShowUserMenu(v => !v)}
+                className="flex items-center gap-2 group"
               >
-                <nav className="space-y-2">
-                  {navItems.map((item) => {
-                    const Icon = item.icon;
-                    const active = isActive(item.path);
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          navigate(item.path);
-                          setShowMobileMenu(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg font-medium ${
-                          active
-                            ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white'
-                            : isDark
-                            ? 'text-gray-300 hover:bg-gray-800'
-                            : 'text-gray-700 hover:bg-gray-100'
-                        }`}
-                      >
-                        <Icon className="w-5 h-5" />
-                        <span>{item.name}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-                
-                {/* Mobile User Section */}
-                <div className={`mt-4 pt-4 border-t ${isDark ? 'border-gray-800' : 'border-gray-200'}`}>
-                  <div className={`px-4 py-2 rounded-lg mb-2 ${isDark ? 'bg-gray-800' : 'bg-gray-100'}`}>
-                    <p className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>{user?.name}</p>
-                    <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{user?.email}</p>
-                  </div>
-                  <button
-                    onClick={handleLogout}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg font-medium ${isDark ? 'bg-red-900/20 text-red-400 hover:bg-red-900/30' : 'bg-red-50 text-red-600 hover:bg-red-100'}`}
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Logout</span>
-                  </button>
+                <div className="w-8 h-8 rounded bg-red-600 flex items-center justify-center text-white font-bold text-sm">
+                  {user?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                <ChevronDown className={`w-3.5 h-3.5 text-gray-300 transition-transform duration-200 ${showUserMenu ? "rotate-180" : ""}`} />
+              </button>
+              <AnimatePresence>
+                {showUserMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.12 }}
+                    className="absolute right-0 mt-3 w-52 bg-[#1a1a1a] border border-white/10 rounded-xl shadow-2xl overflow-hidden"
+                  >
+                    <div className="px-4 py-3 border-b border-white/10">
+                      <p className="text-sm font-semibold text-white">{user?.name}</p>
+                      <p className="text-xs text-gray-400 truncate">{user?.email}</p>
+                    </div>
+                    <button
+                      onClick={() => { navigate("/profile"); setShowUserMenu(false); }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+                    >
+                      <User className="w-4 h-4" /> My Profile
+                    </button>
+                    <div className="border-t border-white/10" />
+                    <button
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10 transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" /> Sign out
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Mobile hamburger */}
+            <button
+              onClick={() => setShowMobileMenu(v => !v)}
+              className="md:hidden p-2 rounded hover:bg-white/10 transition-colors"
+            >
+              {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile menu */}
+        <AnimatePresence>
+          {showMobileMenu && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="md:hidden bg-[#1a1a1a] border-t border-white/10 px-4 py-4 space-y-1"
+            >
+              <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 px-3 pb-2">Discover</p>
+              {discoverItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button key={item.id} onClick={() => handleDiscoverItem(item)}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-300 hover:bg-white/10 hover:text-white transition-colors">
+                    <Icon className="w-4 h-4 text-red-500" />{item.name}
+                  </button>
+                );
+              })}
+              <div className="border-t border-white/10 my-2" />
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button key={item.id} onClick={() => { navigate(item.path); setShowMobileMenu(false); }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                      isActive(item.path) ? "bg-white/10 text-white" : "text-gray-300 hover:bg-white/10 hover:text-white"
+                    }`}>
+                    <Icon className="w-4 h-4" />{item.name}
+                  </button>
+                );
+              })}
+              <div className="border-t border-white/10 my-2" />
+              <button onClick={() => { navigate("/profile"); setShowMobileMenu(false); }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-300 hover:bg-white/10 hover:text-white transition-colors">
+                <User className="w-4 h-4" /> Profile
+              </button>
+              <button onClick={handleLogout}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-red-400 hover:bg-red-500/10 transition-colors">
+                <LogOut className="w-4 h-4" /> Sign out
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
-      {/* Main Content */}
-      <main className="min-h-screen">
+      {/* Page content — padded for fixed navbar */}
+      <main className="pt-16 min-h-screen">
         <Outlet />
       </main>
+
+      {/* Just One floating button — available on every page */}
+      <JustOneButton onToast={showToast} />
+
+      {/* Toast notification */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-28 lg:bottom-28 right-4 lg:right-8 z-50 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm font-semibold shadow-xl"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

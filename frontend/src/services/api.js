@@ -140,3 +140,110 @@ export const locationAPI = {
     return res.json();
   }
 };
+
+export const arcAPI = {
+  createArc: async (theme) => {
+    const res = await fetch(`${API_URL}/recommendations/arc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ theme })
+    });
+    if (!res.ok) throw new Error('Failed to create arc');
+    return res.json();
+  },
+  getMyArcs: async (userId) => {
+    const res = await fetch(`${API_URL}/recommendations/arc/my-arcs/${userId}`, {
+      headers: getAuthHeader()
+    });
+    if (!res.ok) throw new Error('Failed to fetch arcs');
+    return res.json();
+  },
+  completeStep: async (arcId, stepOrder) => {
+    const res = await fetch(`${API_URL}/recommendations/arc/${arcId}/complete-step`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ step_order: stepOrder })
+    });
+    if (!res.ok) throw new Error('Failed to complete step');
+    return res.json();
+  }
+};
+
+export const justOneAPI = {
+  getJustOne: async (mood, time_available, category = null, excluded_ids = []) => {
+    const res = await fetch(`${API_URL}/recommendations/just-one`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ mood, time_available, category, excluded_ids })
+    });
+    if (!res.ok) throw new Error('Failed to get recommendation');
+    return res.json();
+  }
+};
+
+export const musicVibeAPI = {
+  getPlaylist: async ({ mood, music_type, artists = [], language = "mixed", excluded_titles = [] }) => {
+    const res = await fetch(`${API_URL}/recommendations/music-vibe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ mood, music_type, artists, language, excluded_titles })
+    });
+    if (!res.ok) throw new Error('Failed to generate playlist');
+    return res.json();
+  }
+};
+
+export const clashAPI = {
+  createClash: async (hostUserId, category = null) => {
+    const res = await fetch(`${API_URL}/clash/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ host_user_id: hostUserId, category })
+    });
+    if (!res.ok) throw new Error('Failed to create clash');
+    return res.json();
+  },
+  joinClash: async (roomCode, userId) => {
+    const res = await fetch(`${API_URL}/clash/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ room_code: roomCode, user_id: userId })
+    });
+    if (!res.ok) throw new Error('Failed to join clash');
+    return res.json();
+  },
+  getStatus: async (roomCode) => {
+    const res = await fetch(`${API_URL}/clash/${roomCode}/status`, {
+      headers: getAuthHeader()
+    });
+    if (!res.ok) throw new Error('Failed to get clash status');
+    return res.json();
+  },
+  generate: async (roomCode) => {
+    const res = await fetch(`${API_URL}/clash/${roomCode}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() }
+    });
+    if (!res.ok) throw new Error('Failed to generate clash results');
+    return res.json();
+  }
+};
+
+export const subscriptionsAPI = {
+  update: async (subscriptions) => {
+    const res = await fetch(`${API_URL}/users/subscriptions`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ subscriptions })
+    });
+    if (!res.ok) throw new Error('Failed to update subscriptions');
+    return res.json();
+  },
+  getAvailableNow: async (userId) => {
+    const res = await fetch(`${API_URL}/recommendations/available-now/${userId}`, {
+      headers: getAuthHeader()
+    });
+    if (!res.ok) throw new Error('Failed to fetch available now');
+    return res.json();
+  }
+};

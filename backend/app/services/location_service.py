@@ -177,6 +177,166 @@ PREFERENCE_TO_TYPES = {
 MAPS_LINK_TEMPLATE = "https://www.google.com/maps/search/?api=1&query={lat},{lng}"
 OSMAP_LINK_TEMPLATE = "https://www.openstreetmap.org/?mlat={lat}&mlon={lng}&zoom=16"
 
+# ─── PLACE IMAGE FETCHING ─────────────────────────────────────────────────────
+
+async def _fetch_google_place_photo(name: str, lat: float, lng: float) -> Optional[str]:
+    """
+    Google Places API (New) — real photos of the actual place.
+    Requires GOOGLE_PLACES_API_KEY in env.
+    Flow: Text Search by name+location → get place_id → get photo reference → photo URL
+    """
+    import os
+    api_key = os.environ.get("GOOGLE_PLACES_API_KEY", "")
+    if not api_key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            # Step 1: find the place
+            search_resp = await client.post(
+                "https://places.googleapis.com/v1/places:searchText",
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Goog-Api-Key": api_key,
+                    "X-Goog-FieldMask": "places.id,places.photos",
+                },
+                json={
+                    "textQuery": name,
+                    "locationBias": {
+                        "circle": {
+                            "center": {"latitude": lat, "longitude": lng},
+                            "radius": 500.0
+                        }
+                    },
+                    "maxResultCount": 1,
+                }
+            )
+            if search_resp.status_code != 200:
+                return None
+            data = search_resp.json()
+            places = data.get("places", [])
+            if not places:
+                return None
+            photos = places[0].get("photos", [])
+            if not photos:
+                return None
+            photo_name = photos[0].get("name", "")
+            if not photo_name:
+                return None
+            # Step 2: get the actual photo
+            return f"https://places.googleapis.com/v1/{photo_name}/media?maxHeightPx=400&maxWidthPx=600&key={api_key}"
+    except Exception as e:
+        logger.debug(f"Google Places photo fetch failed for '{name}': {e}")
+        return None
+
+
+async def _fetch_wikipedia_photo(name: str) -> Optional[str]:
+    """
+    Wikipedia API — fetch the main image for a place by name.
+    Free, no key, returns real photos for well-known places.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:  # tight timeout — don't block
+            resp = await client.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "titles": name,
+                    "prop": "pageimages",
+                    "format": "json",
+                    "pithumbsize": 500,
+                    "redirects": 1,
+                }
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            pages = data.get("query", {}).get("pages", {})
+            for page in pages.values():
+                thumb = page.get("thumbnail", {}).get("source")
+                if thumb:
+                    return thumb
+        return None
+    except Exception:
+        return None
+
+
+# Genre → curated Unsplash photo IDs (real, specific photos, not random)
+# These are actual Unsplash photo IDs that match each genre well
+GENRE_UNSPLASH_IDS = {
+    "cafe":          ["NK-cB-l1cv0", "mMV6Y0ExyIk", "4_jhDO54BYg"],
+    "bar":           ["N_Y88TWmGwA", "BEEyeib-am8", "wTPp323zAEw"],
+    "nightclub":     ["BEEyeib-am8", "N_Y88TWmGwA"],
+    "restaurant":    ["eeqbbemH9-c", "wHa_6IXWBFA", "SqYmTDQYMjo"],
+    "museum":        ["iIFLDQmXPiw", "RFP4D5hGTB0", "7AIDE8PrvA0"],
+    "gallery":       ["RFP4D5hGTB0", "iIFLDQmXPiw"],
+    "park":          ["ImcUkZ72oUs", "GJ8ZQV7eGmU", "lko-iBqGpeE"],
+    "nature reserve":["lko-iBqGpeE", "GJ8ZQV7eGmU"],
+    "beach":         ["oMpAz-DN-9I", "3Z70SDuYs5g", "KMn4VEeEPR8"],
+    "peak":          ["hDyO6a9k5Lk", "Qg-pCsOBMaE", "1527pjeb6jg"],
+    "place of worship":["Oja2ty_9ZLM","5x3-Kv3KBkY"],
+    "temple":        ["Oja2ty_9ZLM", "5x3-Kv3KBkY"],
+    "monument":      ["iIFLDQmXPiw", "RFP4D5hGTB0"],
+    "ruins":         ["iIFLDQmXPiw"],
+    "viewpoint":     ["Qg-pCsOBMaE", "hDyO6a9k5Lk"],
+    "spa":           ["NTyBbu66_SI", "0MoF-Fe0w0A"],
+    "library":       ["sfL_QOnmy00", "Hb6uWq0i4MI"],
+    "bookshop":      ["sfL_QOnmy00"],
+    "theatre":       ["RFP4D5hGTB0"],
+    "cinema":        ["hBuwVLcYTnA"],
+    "garden":        ["ImcUkZ72oUs", "GJ8ZQV7eGmU"],
+    "waterfall":     ["3Z70SDuYs5g"],
+    "water":         ["KMn4VEeEPR8"],
+    "gym":           ["20jX9b35r_M"],
+    "shopping":      ["Q59HmzK38eQ"],
+}
+
+def _get_genre_fallback_image(genre: str, name: str) -> str:
+    """Curated Unsplash photo by photo ID — these are real, specific images."""
+    g = genre.lower()
+    ids = None
+    for key, photo_ids in GENRE_UNSPLASH_IDS.items():
+        if key in g:
+            ids = photo_ids
+            break
+    if not ids:
+        ids = ["ImcUkZ72oUs", "iIFLDQmXPiw", "Qg-pCsOBMaE"]  # generic travel
+    # Pick deterministically from the list
+    idx = abs(hash(name)) % len(ids)
+    photo_id = ids[idx]
+    return f"https://images.unsplash.com/photo-{photo_id}?w=600&h=300&fit=crop&auto=format"
+
+
+async def get_place_image(name: str, lat: float, lng: float, genre: str, tags: dict) -> str:
+    """
+    Priority order:
+    1. OSM wikimedia_commons / image tag (real photo of this exact place)
+    2. Google Places API photo (real photo, requires API key)
+    3. Wikipedia API photo (real photo for famous places, free)
+    4. Curated Unsplash photo by genre (real photo, genre-matched, always loads)
+    """
+    # 1. OSM tag
+    osm_image = tags.get("image") or tags.get("wikimedia_commons")
+    if osm_image:
+        if osm_image.startswith("http"):
+            return osm_image
+        if osm_image.startswith("File:"):
+            filename = osm_image[5:].replace(" ", "_")
+            return f"https://commons.wikimedia.org/wiki/Special:FilePath/{filename}?width=500"
+
+    # 2. Google Places (if key available)
+    google_photo = await _fetch_google_place_photo(name, lat, lng)
+    if google_photo:
+        return google_photo
+
+    # 3. Wikipedia (free, real photos for known places)
+    wiki_photo = await _fetch_wikipedia_photo(name)
+    if wiki_photo:
+        return wiki_photo
+
+    # 4. Curated genre fallback
+    return _get_genre_fallback_image(genre, name)
+
+
 # ─── TASTE DNA → PLACE INFERENCE ─────────────────────────────────────────────
 # This is the core differentiator: cross-domain taste → real-world place mapping
 # "You love thriller movies + dark jazz + mystery books" → "moody bars, jazz clubs, old libraries"
@@ -325,11 +485,12 @@ def _build_overpass_query(lat: float, lng: float, radius_m: int, place_types: Li
             f'node["historic"="monument"](around:{radius_m},{lat},{lng});',
         ]
 
-    return f"""[out:json][timeout:20];
+    # Raise limit significantly — sort by distance from center
+    return f"""[out:json][timeout:30];
 (
   {''.join(parts)}
 );
-out body center 40;
+out body center 100;
 """
 
 
@@ -422,11 +583,22 @@ def _process_osm_element(
         extra_tags = {k: v for k, v in tags.items()
                       if k in ("opening_hours", "phone", "cuisine", "religion", "stars", "fee")}
 
+        # ── Image: resolved async after element processing ──────────────────
+        image_url = None  # filled in by get_nearby_places after async fetch
+
         # ── Taste DNA scoring (the differentiator) ──────────────────────────
         if genre_weights:
             place_type_key = get_place_type_from_genre(genre)
             vibe_score, dna_reasons = compute_vibe_score(genre_weights, place_type_key)
-            score = round(vibe_score / 100, 2)  # keep 0-1 for backward compat
+            # If DNA score is 0 (user has no taste data yet), fall back to preference/mood score
+            if vibe_score == 0:
+                fallback = _score_place(place_types, genre, user_prefs)
+                # Mood boost: if place matches mood, give it a decent score
+                if mood and genre.lower() in " ".join(MOOD_PLACE_MAP.get(mood, [])):
+                    fallback = max(fallback, 0.72)
+                vibe_score = round(fallback * 100)
+                dna_reasons = []
+            score = round(vibe_score / 100, 2)
             if dna_reasons:
                 why = "Matches " + " + ".join(dna_reasons)
             else:
@@ -456,6 +628,8 @@ def _process_osm_element(
             "website": tags.get("website") or tags.get("url") or "",
             "source": "openstreetmap",
             "tags": extra_tags,
+            "image_url": image_url,
+            "_raw_tags": tags,  # kept temporarily for async image fetch, stripped before return
         }
     except Exception as e:
         logger.error(f"Error processing OSM element: {e}")
@@ -471,11 +645,21 @@ async def get_nearby_places(
     mood: Optional[str] = None,
     genre_weights: Optional[Dict[str, float]] = None,
 ) -> List[Dict]:
+    import math
     query = _build_overpass_query(lat, lng, radius_m, place_types)
     user_prefs = user_prefs or []
 
+    def distance_m(plat, plng):
+        """Haversine distance in metres from user location."""
+        R = 6371000
+        phi1, phi2 = math.radians(lat), math.radians(plat)
+        dphi = math.radians(plat - lat)
+        dlam = math.radians(plng - lng)
+        a = math.sin(dphi/2)**2 + math.cos(phi1)*math.cos(phi2)*math.sin(dlam/2)**2
+        return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+
     try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(OVERPASS_URL, data={"data": query})
             response.raise_for_status()
             data = response.json()
@@ -486,14 +670,37 @@ async def get_nearby_places(
 
         for el in elements:
             processed = _process_osm_element(el, place_types, user_prefs, mood, genre_weights)
-            if processed and processed["title"] not in seen_names:
-                seen_names.add(processed["title"])
-                places.append(processed)
+            if not processed:
+                continue
+            # Deduplicate by name (case-insensitive)
+            key = processed["title"].lower().strip()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
+            # Attach real distance
+            processed["distance_m"] = round(distance_m(processed["lat"], processed["lng"]))
+            places.append(processed)
 
-        # Sort by vibe_score (Taste DNA) if available, else by score
-        places.sort(key=lambda x: x.get("vibe_score", x["score"] * 100), reverse=True)
-        logger.info(f"Found {len(places)} nearby places for types: {place_types}")
-        return places[:25]
+        # Sort: primary = vibe_score desc, secondary = distance asc
+        # This means high-match places come first, ties broken by proximity
+        places.sort(key=lambda x: (-x.get("vibe_score", 0), x.get("distance_m", 99999)))
+
+        top = places[:25]
+
+        # Fetch images in parallel for top results
+        async def assign_image(place):
+            raw_tags = place.pop("_raw_tags", {})
+            place["image_url"] = await get_place_image(
+                place["title"], place["lat"], place["lng"],
+                place["genre"], raw_tags
+            )
+            return place
+
+        import asyncio as _asyncio
+        top = list(await _asyncio.gather(*[assign_image(p) for p in top]))
+
+        logger.info(f"Found {len(top)} nearby places for types: {place_types}, radius: {radius_m}m")
+        return top
 
     except Exception as e:
         logger.error(f"Overpass API error: {e}")

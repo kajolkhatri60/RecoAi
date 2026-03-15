@@ -2,8 +2,8 @@
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "../context/ThemeContext";
 import { AuthContext } from "../context/AuthContext";
-import { useNavigate } from "react-router-dom";
-import { Film, Music, Book, Plane, Sparkles, LogOut, User, Settings } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Film, Music, Book, Plane, Sparkles, LogOut, User } from "lucide-react";
 import { recommendationAPI } from "../services/api";
 import RecommendationCard from "../components/recommendations/RecommendationCard";
 
@@ -18,7 +18,8 @@ export default function Dashboard() {
   const { isDark } = useTheme();
   const { user, logout } = useContext(AuthContext);
   const navigate = useNavigate();
-  const [activeCategory, setActiveCategory] = useState("movies");
+  const [searchParams] = useSearchParams();
+  const [activeCategory, setActiveCategory] = useState(() => searchParams.get("category") || "songs");
   const [activeMood, setActiveMood] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +31,11 @@ export default function Dashboard() {
     { id: "slow", name: "Slow", emoji: "🌙", color: "from-purple-500 to-pink-500" },
     { id: "inspired", name: "Inspired", emoji: "✨", color: "from-yellow-500 to-green-500" },
   ];
+
+  useEffect(() => { 
+    const cat = searchParams.get("category");
+    if (cat) setActiveCategory(cat);
+  }, [searchParams]);
 
   useEffect(() => { 
     if (activeMood) {
@@ -101,7 +107,7 @@ export default function Dashboard() {
                 <AnimatePresence>
                   {showUserMenu && (
                     <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className={`absolute right-0 mt-2 w-48 rounded-lg shadow-lg overflow-hidden ${isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-200'}`}>
-                      <button onClick={() => { setShowUserMenu(false); window.location.href = "/"; }} className={`w-full px-4 py-3 text-left flex items-center gap-3 ${isDark ? 'hover:bg-gray-700 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}><Settings className="w-4 h-4" /><span className="text-sm">Settings</span></button>
+                      <button onClick={() => { setShowUserMenu(false); navigate("/profile"); }} className={`w-full px-4 py-3 text-left flex items-center gap-3 ${isDark ? 'hover:bg-gray-700 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}><User className="w-4 h-4" /><span className="text-sm">My Profile</span></button>
                       <div className={`border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`} />
                       <button onClick={() => { logout(); window.location.href = "/"; }} className={`w-full px-4 py-3 text-left flex items-center gap-3 ${isDark ? 'hover:bg-red-900/20 text-red-400' : 'hover:bg-red-50 text-red-600'}`}><LogOut className="w-4 h-4" /><span className="text-sm">Logout</span></button>
                     </motion.div>

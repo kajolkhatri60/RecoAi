@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { AuthProvider, AuthContext } from "./context/AuthContext.jsx";
 import { useTheme } from "./context/ThemeContext.jsx";
@@ -14,11 +14,17 @@ import OnboardingFlow from "./components/onboarding/OnboardingFlow.jsx";
 import DashboardLayout from "./components/layout/DashboardLayout.jsx";
 import ProtectedRoute from "./components/layout/ProtectedRoute.jsx";
 import MoviesPage from "./pages/MoviesPage.jsx";
+import SongsPage from "./pages/SongsPage.jsx";
+import TVShowsPage from "./pages/TVShowsPage.jsx";
+import MusicVibePage from "./pages/MusicVibePage.jsx";
+import TravelPage from "./pages/TravelPage.jsx";
 import DiscoverPage from "./pages/DiscoverPage.jsx";
 import VibeMatchPage from "./pages/VibeMatchPage.jsx";
 import CommunitiesPage from "./pages/CommunitiesPage.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
+import ArcPage from "./pages/ArcPage.jsx";
+import ClashPage from "./pages/ClashPage.jsx";
 
 function LandingPage() {
   const { isDark } = useTheme();
@@ -42,15 +48,14 @@ function AppContent() {
   const { user, justLoggedIn, setJustLoggedIn } = useContext(AuthContext);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
-  const location = useLocation();
 
-  // Handle automatic navigation after login
+  // After login, go straight to /movies
   useEffect(() => {
-    if (user && justLoggedIn && location.pathname === "/") {
+    if (user && justLoggedIn) {
       setJustLoggedIn(false);
-      navigate("/dashboard");
+      navigate("/movies");
     }
-  }, [user, justLoggedIn, location.pathname, navigate, setJustLoggedIn]);
+  }, [user, justLoggedIn, navigate, setJustLoggedIn]);
 
   // Handle onboarding flow
   useEffect(() => {
@@ -62,7 +67,7 @@ function AppContent() {
   const handleOnboardingComplete = () => {
     localStorage.removeItem("needsOnboarding");
     setShowOnboarding(false);
-    navigate("/dashboard");
+    navigate("/movies");
   };
 
   if (showOnboarding) {
@@ -71,17 +76,26 @@ function AppContent() {
 
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
+      {/* If already logged in, / redirects to /movies */}
+      <Route path="/" element={user ? <Navigate to="/movies" replace /> : <LandingPage />} />
       
       {/* Protected Dashboard Routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DiscoverPage />} />
+          <Route path="/dashboard/arc" element={<ArcPage />} />
+          <Route path="/dashboard/clash" element={<ClashPage />} />
+          <Route path="/dashboard/clash/:roomCode" element={<ClashPage />} />
           <Route path="/dashboard/vibe-match" element={<VibeMatchPage />} />
           <Route path="/dashboard/communities" element={<CommunitiesPage />} />
           <Route path="/dashboard/chat" element={<ChatPage />} />
           <Route path="/dashboard/profile" element={<ProfilePage />} />
           <Route path="/movies" element={<MoviesPage />} />
+          <Route path="/songs" element={<SongsPage />} />
+          <Route path="/tvshows" element={<TVShowsPage />} />
+          <Route path="/music-vibe" element={<MusicVibePage />} />
+          <Route path="/travel" element={<TravelPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>
     </Routes>

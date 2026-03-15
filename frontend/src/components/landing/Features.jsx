@@ -1,151 +1,105 @@
 import React from "react";
 import { motion } from "motion/react";
-import { useTheme } from "../../context/ThemeContext.jsx";
 import { Brain, Heart, MapPin, TrendingUp, Zap, Shield } from "lucide-react";
 
 const features = [
   {
     icon: Brain,
     title: "Smart AI Learning",
-    description: "Our AI learns from your preferences across movies, music, books, and travel to understand your unique taste profile.",
-    color: "from-purple-500 to-pink-500"
+    description: "Learns your preferences across all categories to build a taste profile that's uniquely yours.",
+    accent: "text-red-400",
+    border: "hover:border-red-500/30",
   },
   {
     icon: Heart,
     title: "Personalized Matches",
-    description: "Get recommendations that truly resonate with you. No more endless scrolling through irrelevant content.",
-    color: "from-pink-500 to-red-500"
+    description: "No more endless scrolling. Every recommendation is filtered through your actual taste.",
+    accent: "text-pink-400",
+    border: "hover:border-pink-500/30",
   },
   {
     icon: MapPin,
-    title: "Location-Based Suggestions",
-    description: "Discover amazing places near you—temples, beaches, mountains, and hidden gems tailored to your interests.",
-    color: "from-blue-500 to-cyan-500"
+    title: "Location-Based Travel",
+    description: "Discover places near you — temples, beaches, mountains — matched to your vibe.",
+    accent: "text-blue-400",
+    border: "hover:border-blue-500/30",
   },
   {
     icon: TrendingUp,
-    title: "Continuous Improvement",
-    description: "The more you use it, the better it gets. Your feedback helps refine recommendations over time.",
-    color: "from-green-500 to-emerald-500"
+    title: "Gets Better Over Time",
+    description: "Every like, skip, and save sharpens future recommendations automatically.",
+    accent: "text-green-400",
+    border: "hover:border-green-500/30",
   },
   {
     icon: Zap,
-    title: "Real-Time Updates",
-    description: "Get instant recommendations based on your current mood, location, and trending content in your area.",
-    color: "from-yellow-500 to-orange-500"
+    title: "Mood-Aware",
+    description: "Tell it how you feel right now and get suggestions that match your current energy.",
+    accent: "text-yellow-400",
+    border: "hover:border-yellow-500/30",
   },
   {
     icon: Shield,
     title: "Privacy First",
-    description: "Your data is encrypted and secure. We never share your personal information with third parties.",
-    color: "from-indigo-500 to-purple-500"
-  }
+    description: "Your data stays yours. We never sell or share your personal information.",
+    accent: "text-purple-400",
+    border: "hover:border-purple-500/30",
+  },
 ];
 
 export function Features() {
-  const { isDark } = useTheme();
-
   return (
-    <section id="features" className={`py-24 relative overflow-hidden ${
-      isDark ? 'bg-slate-950' : 'bg-gray-50'
-    }`}>
-      {/* Background Pattern */}
-      <div className="absolute inset-0 opacity-5">
-        <div className="absolute inset-0" style={{
-          backgroundImage: `radial-gradient(circle at 1px 1px, ${isDark ? '#fff' : '#000'} 1px, transparent 0)`,
-          backgroundSize: '40px 40px'
-        }} />
-      </div>
+    <section id="features" className="py-24 bg-[#141414] relative">
+      {/* Subtle grid pattern */}
+      <div
+        className="absolute inset-0 opacity-[0.03]"
+        style={{
+          backgroundImage: "radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)",
+          backgroundSize: "40px 40px",
+        }}
+      />
 
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative">
-        {/* Section Header */}
+        {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-center max-w-3xl mx-auto mb-16"
+          className="text-center max-w-2xl mx-auto mb-16"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-purple-500/10 to-blue-500/10 border border-purple-500/20 mb-6"
-          >
-            <Zap className="w-4 h-4 text-purple-500" />
-            <span className={`text-sm font-medium ${isDark ? 'text-purple-300' : 'text-purple-700'}`}>
-              Powerful Features
-            </span>
-          </motion.div>
-
-          <h2 className={`text-4xl md:text-5xl font-bold mb-6 ${
-            isDark ? 'text-white' : 'text-gray-900'
-          }`}>
-            Everything You Need for
-            <span className="block bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">
-              Perfect Recommendations
-            </span>
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-500/10 border border-red-500/20 mb-6">
+            <Zap className="w-4 h-4 text-red-400" />
+            <span className="text-sm font-medium text-red-300">What Makes It Different</span>
+          </div>
+          <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">
+            Built for real taste,
+            <span className="block text-red-500 mt-1">not just popularity</span>
           </h2>
-          <p className={`text-lg ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-            Our AI-powered platform combines cutting-edge technology with intuitive design to deliver personalized experiences that feel magical.
+          <p className="text-zinc-400 text-lg">
+            Most recommendation engines show you what's trending. RecoAI shows you what's right for you.
           </p>
         </motion.div>
 
-        {/* Features Grid */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {features.map((feature, index) => (
+        {/* Grid */}
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {features.map((f, i) => (
             <motion.div
-              key={feature.title}
+              key={f.title}
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: index * 0.1 }}
-              whileHover={{ y: -5 }}
-              className={`group relative p-8 rounded-2xl transition-all duration-300 ${
-                isDark 
-                  ? 'bg-gray-900/50 border border-gray-800 hover:border-gray-700' 
-                  : 'bg-white border border-gray-200 hover:border-gray-300 shadow-lg hover:shadow-xl'
-              }`}
+              transition={{ delay: i * 0.08 }}
+              whileHover={{ y: -4 }}
+              className={`group p-7 rounded-2xl bg-zinc-900 border border-zinc-800 ${f.border} transition-all duration-300`}
             >
-              {/* Icon */}
-              <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${feature.color} flex items-center justify-center mb-6 group-hover:scale-110 transition-transform`}>
-                <feature.icon className="w-7 h-7 text-white" />
+              <div className={`w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform`}>
+                <f.icon className={`w-6 h-6 ${f.accent}`} />
               </div>
-
-              {/* Content */}
-              <h3 className={`text-xl font-bold mb-3 ${
-                isDark ? 'text-white' : 'text-gray-900'
-              }`}>
-                {feature.title}
-              </h3>
-              <p className={`leading-relaxed ${
-                isDark ? 'text-gray-400' : 'text-gray-600'
-              }`}>
-                {feature.description}
-              </p>
-
-              {/* Hover Effect */}
-              <div className={`absolute inset-0 rounded-2xl bg-gradient-to-br ${feature.color} opacity-0 group-hover:opacity-5 transition-opacity`} />
+              <h3 className="text-lg font-semibold text-white mb-2">{f.title}</h3>
+              <p className="text-zinc-400 text-sm leading-relaxed">{f.description}</p>
             </motion.div>
           ))}
         </div>
-
-        {/* Bottom CTA */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, delay: 0.3 }}
-          className="text-center mt-16"
-        >
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className="px-8 py-4 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-full font-semibold text-lg shadow-2xl shadow-purple-500/50 hover:shadow-purple-500/70 transition-all"
-          >
-            Explore All Features
-          </motion.button>
-        </motion.div>
       </div>
     </section>
   );

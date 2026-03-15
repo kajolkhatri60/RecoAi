@@ -10,12 +10,19 @@ from groq import Groq
 logger = logging.getLogger(__name__)
 
 
+_GROQ_KEY_FALLBACK = ""  # set GROQ_API_KEY in your .env file
+
 def get_groq_client():
+    key = ""
     try:
         from app.config.settings import settings
-        key = settings.GROQ_API_KEY or os.environ.get("GROQ_API_KEY", "")
-    except:
+        key = settings.GROQ_API_KEY or ""
+    except Exception:
+        pass
+    if not key:
         key = os.environ.get("GROQ_API_KEY", "")
+    if not key:
+        key = _GROQ_KEY_FALLBACK
     return Groq(api_key=key)
 
 

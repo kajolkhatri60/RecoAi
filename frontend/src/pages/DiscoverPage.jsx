@@ -1,206 +1,109 @@
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { useTheme } from "../context/ThemeContext";
-import { useNavigate } from "react-router-dom";
-import { Film, Music, Book, Plane, Sparkles, MapPin } from "lucide-react";
+import { motion } from "motion/react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Film, Music, Book, Plane, MapPin, RefreshCw } from "lucide-react";
 import { recommendationAPI } from "../services/api";
 import RecommendationCard from "../components/recommendations/RecommendationCard";
 
 const categories = [
-  { id: "movies", name: "Movies", icon: Film, color: "from-purple-600 to-pink-600" },
-  { id: "songs", name: "Music", icon: Music, color: "from-blue-600 to-cyan-600" },
-  { id: "books", name: "Books", icon: Book, color: "from-green-600 to-emerald-600" },
-  { id: "travel", name: "Travel", icon: Plane, color: "from-orange-600 to-red-600" },
+  { id: "books",  name: "Books",  icon: Book,  accent: "#22c55e" },
+];
+
+const moods = [
+  { id: "hype",     name: "Hype",     emoji: "🔥" },
+  { id: "chill",    name: "Chill",    emoji: "😌" },
+  { id: "slow",     name: "Slow",     emoji: "🌙" },
+  { id: "inspired", name: "Inspired", emoji: "✨" },
 ];
 
 export default function DiscoverPage() {
-  const { isDark } = useTheme();
   const navigate = useNavigate();
-  const [activeCategory, setActiveCategory] = useState("movies");
-  const [activeMood, setActiveMood] = useState(null);
+  const [searchParams] = useSearchParams();
+  const [activeCategory, setActiveCategory] = useState(() => searchParams.get("category") || "books");
+  const [activeMood, setActiveMood]         = useState(null);
   const [recommendations, setRecommendations] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading]               = useState(false);
 
-  const moods = [
-    { id: "hype", name: "Hype", emoji: "🔥", color: "from-red-500 to-orange-500" },
-    { id: "chill", name: "Chill", emoji: "😌", color: "from-blue-500 to-cyan-500" },
-    { id: "slow", name: "Slow", emoji: "🌙", color: "from-purple-500 to-pink-500" },
-    { id: "inspired", name: "Inspired", emoji: "✨", color: "from-yellow-500 to-green-500" },
-  ];
+  useEffect(() => {
+    const cat = searchParams.get("category");
+    if (cat && cat !== activeCategory) setActiveCategory(cat);
+  }, [searchParams]);
 
-  useEffect(() => { 
-    if (activeMood) {
-      loadMoodRecommendations(activeMood);
-    } else if (activeCategory === "travel") {
-      // Travel has its own dedicated map page
-    } else {
-      loadRecommendations(activeCategory); 
-    }
+  useEffect(() => {
+    if (activeMood) loadMood(activeMood);
+    else loadRecs(activeCategory);
   }, [activeCategory, activeMood]);
 
-  const loadRecommendations = async (category) => {
-    setLoading(true);
-    setActiveMood(null);
-    try {
-      const data = await recommendationAPI.getRecommendations(category);
-      setRecommendations(data);
-    } catch (error) {
-      console.error("Error:", error);
-      setRecommendations([]);
-    } finally {
-      setLoading(false);
-    }
+  const loadRecs = async (cat) => {
+    setLoading(true); setActiveMood(null);
+    try { setRecommendations(await recommendationAPI.getRecommendations(cat)); }
+    catch { setRecommendations([]); }
+    finally { setLoading(false); }
   };
 
-  const loadMoodRecommendations = async (mood) => {
+  const loadMood = async (mood) => {
     setLoading(true);
     try {
-      const response = await recommendationAPI.getMoodRecommendations(mood, activeCategory);
-      setRecommendations(response.recommendations || []);
-    } catch (error) {
-      console.error("Error:", error);
-      setRecommendations([]);
-    } finally {
-      setLoading(false);
-    }
+      const r = await recommendationAPI.getMoodRecommendations(mood, activeCategory);
+      setRecommendations(r.recommendations || []);
+    } catch { setRecommendations([]); }
+    finally { setLoading(false); }
   };
 
   const handleFeedback = async (item, liked) => {
-    try {
-      await recommendationAPI.submitFeedback({ 
-        category: activeCategory, 
-        item_id: item.id || item.title, 
-        liked, 
-        rating: liked ? 5 : 1,
-        genre: item.genre
-      });
-      console.log("✅ Feedback submitted and taste vector updated!");
-    } catch (error) {
-      console.error("Error:", error);
-    }
+    try { await recommendationAPI.submitFeedback({ category: activeCategory, item_id: item.id || item.title, liked, rating: liked ? 5 : 1, genre: item.genre }); }
+    catch (e) { console.error(e); }
   };
 
-  const activeCategoryData = categories.find(c => c.id === activeCategory);
+  const activeCat = categories.find(c => c.id === activeCategory) || categories[0];
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      {/* Category Tabs */}
-      <div className="mb-8">
-        <div className="flex gap-2 overflow-x-auto pb-2">
-          {categories.map((category) => { 
-            const Icon = category.icon; 
-            const isActive = activeCategory === category.id; 
-            return (
-              <motion.button 
-                key={category.id} 
-                whileTap={{ scale: 0.95 }} 
-                onClick={() => category.id === "movies" ? navigate("/movies") : setActiveCategory(category.id)} 
-                className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium whitespace-nowrap ${isActive ? `bg-gradient-to-r ${category.color} text-white shadow-lg` : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'}`}
-              >
-                <Icon className="w-5 h-5" />
-                {category.name}
-              </motion.button>
-            ); 
-          })}
-        </div>
+    <div className="min-h-screen bg-[#141414] text-white px-4 md:px-12 py-8">
+
+      {/* Mood filter */}
+      <div className="flex items-center gap-2 mb-8 flex-wrap">
+        <span className="text-xs text-gray-500 font-semibold uppercase tracking-wider mr-1">Mood:</span>
+        <button onClick={() => setActiveMood(null)}
+          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+            !activeMood ? "bg-white text-black border-white" : "bg-zinc-800 border-zinc-700 text-gray-400 hover:text-white"
+          }`}>All</button>
+        {moods.map(m => (
+          <button key={m.id} onClick={() => setActiveMood(m.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+              activeMood === m.id ? "bg-red-600 border-red-600 text-white" : "bg-zinc-800 border-zinc-700 text-gray-400 hover:border-red-500 hover:text-white"
+            }`}>
+            {m.emoji} {m.name}
+          </button>
+        ))}
       </div>
-      
-      {/* Mood Selector */}
-      <div className="mb-6">
-        <h3 className={`text-sm font-semibold mb-3 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-          Filter by mood:
-        </h3>
-        <div className="flex gap-2 overflow-x-auto pb-2">
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setActiveMood(null)}
-            className={`px-4 py-2 rounded-lg font-medium text-sm whitespace-nowrap ${
-              !activeMood 
-                ? isDark ? 'bg-gray-700 text-white' : 'bg-gray-200 text-gray-900'
-                : isDark ? 'bg-gray-800 text-gray-400' : 'bg-white text-gray-600 border'
-            }`}
-          >
-            All
-          </motion.button>
-          {moods.map((mood) => (
-            <motion.button
-              key={mood.id}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setActiveMood(mood.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm whitespace-nowrap ${
-                activeMood === mood.id
-                  ? `bg-gradient-to-r ${mood.color} text-white shadow-lg`
-                  : isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'
-              }`}
-            >
-              <span>{mood.emoji}</span>
-              {mood.name}
-            </motion.button>
+
+      {/* Row header */}
+      <div className="flex items-center justify-between mb-5">
+        <h2 className="text-xl font-bold">
+          {activeMood ? `${moods.find(m=>m.id===activeMood)?.emoji} ${moods.find(m=>m.id===activeMood)?.name} Books` : "Top Books for You"}
+        </h2>
+        <button onClick={() => loadRecs(activeCategory)}
+          className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white transition-colors">
+          <RefreshCw className="w-3.5 h-3.5" /> Refresh
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[...Array(6)].map((_, i) => <div key={i} className="h-56 rounded-xl bg-zinc-800 animate-pulse" />)}
+        </div>
+      ) : recommendations.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {recommendations.map((item, i) => (
+            <RecommendationCard key={i} item={item} onFeedback={handleFeedback} isDark={true} />
           ))}
         </div>
-      </div>
-      
-      {/* Recommendations */}
-      <div>
-        <div className="flex items-center justify-between mb-6">
-          <h2 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-            Recommended {activeCategoryData?.name} for You
-          </h2>
-          <button 
-            onClick={() => loadRecommendations(activeCategory)} 
-            className={`text-sm font-medium flex items-center gap-2 px-4 py-2 rounded-lg ${isDark ? 'bg-gray-800 text-gray-300' : 'bg-white text-gray-700 border'}`}
-          >
-            <Sparkles className="w-4 h-4" />
-            Refresh
-          </button>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-24 gap-3">
+          <Book className="w-14 h-14 text-zinc-700" />
+          <p className="text-gray-500 text-sm">No book recommendations yet — we're learning your taste</p>
         </div>
-        
-        {activeCategory === "travel" ? (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`flex flex-col items-center justify-center py-20 rounded-2xl ${isDark ? 'bg-gray-800/50' : 'bg-white'} shadow`}
-          >
-            <MapPin className={`w-16 h-16 mb-4 ${isDark ? 'text-purple-400' : 'text-purple-600'}`} />
-            <h3 className={`text-xl font-bold mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Explore Places Near You
-            </h3>
-            <p className={`text-sm mb-6 text-center max-w-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-              Travel recommendations use your real location to find nearby places on a live map.
-            </p>
-            <motion.button
-              whileTap={{ scale: 0.95 }}
-              onClick={() => navigate('/dashboard/vibe-match')}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white font-medium shadow-lg"
-            >
-              <MapPin className="w-4 h-4" />
-              Open Map Explorer
-            </motion.button>
-          </motion.div>
-        ) : loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className={`h-64 rounded-xl animate-pulse ${isDark ? 'bg-gray-800' : 'bg-gray-200'}`} />
-            ))}
-          </div>
-        ) : recommendations.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {recommendations.map((item, index) => (
-              <RecommendationCard key={index} item={item} onFeedback={handleFeedback} isDark={isDark} />
-            ))}
-          </div>
-        ) : (
-          <div className={`text-center py-16 rounded-xl ${isDark ? 'bg-gray-800/50' : 'bg-white'}`}>
-            {activeCategoryData && <activeCategoryData.icon className={`w-16 h-16 mx-auto mb-4 ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />}
-            <h3 className={`text-xl font-semibold mb-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-              No recommendations yet
-            </h3>
-            <p className={`text-sm ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-              We are learning your preferences. Check back soon!
-            </p>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

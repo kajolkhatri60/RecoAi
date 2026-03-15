@@ -3,6 +3,7 @@ from app.models.user import UserCreate, UserLogin, UserResponse
 from app.middleware.auth import get_password_hash, verify_password, create_access_token, get_current_user_id
 from app.config.firebase import get_db
 from fastapi import Depends
+import asyncio
 
 router = APIRouter()
 
@@ -65,22 +66,27 @@ async def login(credentials: UserLogin):
     
     # Find user
     users_ref = db.collection('users')
-    users = users_ref.where('email', '==', credentials.email).limit(1).stream()
+    loop = asyncio.get_event_loop()
+
+    # Run Firestore query in thread pool (it's blocking I/O)
+    def _find_user():
+        docs = list(users_ref.where('email', '==', credentials.email).limit(1).stream())
+        if not docs:
+            return None, None
+        doc = docs[0]
+        return doc.to_dict(), doc.id
+
+    user_doc, user_id = await loop.run_in_executor(None, _find_user)
+
+    if not user_doc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+
+    # Run bcrypt verify in thread pool — it's CPU-bound and blocks the event loop
+    is_valid = await loop.run_in_executor(None, verify_password, credentials.password, user_doc["hashed_password"])
+
+    if not is_valid:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     
-    user_doc = None
-    user_id = None
-    for doc in users:
-        user_doc = doc.to_dict()
-        user_id = doc.id
-        break
-    
-    if not user_doc or not verify_password(credentials.password, user_doc["hashed_password"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password"
-        )
-    
-    # Create token
     token = create_access_token({"user_id": user_id})
     
     return {

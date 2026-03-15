@@ -1,163 +1,90 @@
 import React from "react";
 import { motion } from "motion/react";
-import { useTheme } from "../../context/ThemeContext.jsx";
-import { UserPlus, Sparkles, ThumbsUp, Rocket } from "lucide-react";
+import { UserPlus, Sliders, Sparkles, Rocket } from "lucide-react";
 
 const steps = [
   {
     icon: UserPlus,
+    step: "01",
     title: "Create Your Profile",
-    description: "Sign up in seconds and tell us about your interests. No lengthy forms—just the basics.",
-    color: "from-blue-500 to-cyan-500",
-    step: "01"
+    description: "Sign up in seconds. No lengthy forms — just the basics to get you started.",
+  },
+  {
+    icon: Sliders,
+    step: "02",
+    title: "Set Your Preferences",
+    description: "Tell us what you love across movies, music, books, TV, and travel. The AI starts learning immediately.",
   },
   {
     icon: Sparkles,
-    title: "Share Your Preferences",
-    description: "Rate movies, songs, books, and travel destinations you love. The AI learns your unique taste.",
-    color: "from-purple-500 to-pink-500",
-    step: "02"
-  },
-  {
-    icon: ThumbsUp,
+    step: "03",
     title: "Get Recommendations",
-    description: "Receive personalized suggestions across all categories. Each recommendation is tailored just for you.",
-    color: "from-pink-500 to-red-500",
-    step: "03"
+    description: "Receive personalized picks across all categories, filtered through your actual taste profile.",
   },
   {
     icon: Rocket,
-    title: "Discover & Enjoy",
-    description: "Explore new content and places. The more you interact, the smarter the recommendations become.",
-    color: "from-green-500 to-emerald-500",
-    step: "04"
-  }
+    step: "04",
+    title: "Discover and Refine",
+    description: "Like, skip, save. Every interaction makes the next recommendation sharper.",
+  },
 ];
 
 export function HowItWorks() {
-  const { isDark } = useTheme();
-
   return (
-    <section id="how-it-works" className={`py-24 relative ${
-      isDark ? 'bg-slate-900' : 'bg-white'
-    }`}>
+    <section id="how-it-works" className="py-24 bg-zinc-950">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-center max-w-3xl mx-auto mb-20"
+          className="text-center max-w-2xl mx-auto mb-20"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-purple-500/10 to-blue-500/10 border border-purple-500/20 mb-6"
-          >
-            <Rocket className="w-4 h-4 text-purple-500" />
-            <span className={`text-sm font-medium ${isDark ? 'text-purple-300' : 'text-purple-700'}`}>
-              Simple Process
-            </span>
-          </motion.div>
-
-          <h2 className={`text-4xl md:text-5xl font-bold mb-6 ${
-            isDark ? 'text-white' : 'text-gray-900'
-          }`}>
-            Get Started in
-            <span className="block bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">
-              Four Easy Steps
-            </span>
-          </h2>
-          <p className={`text-lg ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-            From signup to personalized recommendations in minutes. No complicated setup required.
-          </p>
-        </motion.div>
-
-        {/* Steps */}
-        <div className="relative">
-          {/* Connection Line */}
-          <div className="hidden lg:block absolute top-1/2 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500 opacity-20" />
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8 relative">
-            {steps.map((step, index) => (
-              <motion.div
-                key={step.title}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: index * 0.15 }}
-                className="relative"
-              >
-                {/* Step Card */}
-                <div className={`relative p-8 rounded-2xl transition-all duration-300 ${
-                  isDark 
-                    ? 'bg-gray-800/50 border border-gray-700 hover:border-gray-600' 
-                    : 'bg-gray-50 border border-gray-200 hover:border-gray-300'
-                }`}>
-                  {/* Step Number */}
-                  <div className={`absolute -top-4 -right-4 w-12 h-12 rounded-full bg-gradient-to-br ${step.color} flex items-center justify-center text-white font-bold text-lg shadow-lg`}>
-                    {step.step}
-                  </div>
-
-                  {/* Icon */}
-                  <motion.div
-                    whileHover={{ scale: 1.1, rotate: 5 }}
-                    className={`w-16 h-16 rounded-xl bg-gradient-to-br ${step.color} flex items-center justify-center mb-6`}
-                  >
-                    <step.icon className="w-8 h-8 text-white" />
-                  </motion.div>
-
-                  {/* Content */}
-                  <h3 className={`text-xl font-bold mb-3 ${
-                    isDark ? 'text-white' : 'text-gray-900'
-                  }`}>
-                    {step.title}
-                  </h3>
-                  <p className={`leading-relaxed ${
-                    isDark ? 'text-gray-400' : 'text-gray-600'
-                  }`}>
-                    {step.description}
-                  </p>
-                </div>
-
-                {/* Arrow (Desktop) */}
-                {index < steps.length - 1 && (
-                  <div className="hidden lg:block absolute top-1/2 -right-4 transform -translate-y-1/2 z-10">
-                    <motion.div
-                      animate={{ x: [0, 5, 0] }}
-                      transition={{ duration: 2, repeat: Infinity }}
-                      className={`text-3xl ${isDark ? 'text-gray-700' : 'text-gray-300'}`}
-                    >
-                      →
-                    </motion.div>
-                  </div>
-                )}
-              </motion.div>
-            ))}
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-500/10 border border-red-500/20 mb-6">
+            <Rocket className="w-4 h-4 text-red-400" />
+            <span className="text-sm font-medium text-red-300">Simple Process</span>
           </div>
-        </div>
-
-        {/* Bottom CTA */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="text-center mt-16"
-        >
-          <p className={`text-lg mb-6 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-            Ready to experience personalized recommendations?
-          </p>
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className="px-8 py-4 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-full font-semibold text-lg shadow-2xl shadow-purple-500/50 hover:shadow-purple-500/70 transition-all"
-          >
-            Get Started Now
-          </motion.button>
+          <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">
+            Up and running in
+            <span className="block text-red-500 mt-1">four steps</span>
+          </h2>
+          <p className="text-zinc-400 text-lg">No complicated setup. From signup to personalized recommendations in minutes.</p>
         </motion.div>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 relative">
+          <div className="hidden lg:block absolute top-10 left-[12.5%] right-[12.5%] h-px bg-gradient-to-r from-red-600/0 via-red-600/40 to-red-600/0" />
+
+          {steps.map((s, i) => (
+            <motion.div
+              key={s.title}
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.12 }}
+              className="relative"
+            >
+              <div className="p-7 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-red-500/30 transition-all duration-300 h-full">
+                <div className="w-10 h-10 rounded-full bg-red-600 flex items-center justify-center text-white font-bold text-sm mb-5">
+                  {s.step}
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center mb-4">
+                  <s.icon className="w-6 h-6 text-red-400" />
+                </div>
+                <h3 className="text-lg font-semibold text-white mb-2">{s.title}</h3>
+                <p className="text-zinc-400 text-sm leading-relaxed">{s.description}</p>
+              </div>
+
+              {i < steps.length - 1 && (
+                <motion.div
+                  animate={{ x: [0, 5, 0] }}
+                  transition={{ duration: 2, repeat: Infinity }}
+                  className="hidden lg:block absolute top-10 -right-3 text-zinc-600 text-xl z-10"
+                >
+                  {">"}
+                </motion.div>
+              )}
+            </motion.div>
+          ))}
+        </div>
       </div>
     </section>
   );
