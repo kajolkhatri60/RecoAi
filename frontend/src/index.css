@@ -6,11 +6,20 @@
   html {
     scroll-behavior: smooth;
   }
-  
+
   body {
     font-feature-settings: "rlig" 1, "calt" 1;
+    background-color: #0f0f0f;
+    color: white;
   }
 }
+
+/* Hide scrollbar utility */
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Safe area for mobile bottom nav */
+.safe-area-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
 @layer utilities {
   .text-balance {

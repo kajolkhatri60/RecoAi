@@ -1,5 +1,5 @@
 from app.config.firebase import get_db
-from app.services.data_loader import data_loader
+from app.services.data_loader import data_loader, get_music_fallback
 from app.services.tmdb_service import fetch_movies_by_genre, fetch_trending_movies
 from app.services.books_service import fetch_books_by_genre
 from app.utils.similarity import (
@@ -206,6 +206,10 @@ async def get_best_data(category: str, user_preferences: list, taste_vector: dic
     elif category == "songs":
         # Keep Kaggle for music — has Spotify IDs
         items = data_loader.get_sample_data(category, n=100)
+        # If Kaggle is empty, use fallback dataset
+        if not items:
+            logger.info("Kaggle music empty — using fallback dataset")
+            items = get_music_fallback()
         if preferred_genres and items:
             filtered = [i for i in items if any(g.lower() in i.get("genre", "").lower() for g in preferred_genres)]
             return filtered if len(filtered) >= 10 else items
@@ -287,33 +291,48 @@ def calculate_recommendation_score(item, user_preferences, user_feedback, taste_
     genre = item.get("genre", "").lower()
     preferred_genres = []
 
+    # Start from TMDB's own quality signal if available
+    tmdb_score = item.get("vote_average", 0) or 0
+    popularity = item.get("popularity", 0) or 0
+    # Normalise TMDB vote_average (0-10) → 0.0-1.0
+    quality_base = min(tmdb_score / 10.0, 1.0) if tmdb_score > 0 else 0.65
+    # Popularity boost (capped at 0.1)
+    pop_boost = min(popularity / 3000, 0.10)
+
     if taste_vector and isinstance(taste_vector, dict):
         genre_weights = taste_vector.get("genre_weights", {})
         preferred_genres = [g.lower() for g in genre_weights.keys()]
-        weight = genre_weights.get(item.get("genre", ""), 0)
-        base_score = 0.70 + (weight * 0.25) if weight > 0 else 0.55
+        # Case-insensitive genre lookup
+        weight = 0
+        for gk, gw in genre_weights.items():
+            if gk.lower() == genre:
+                weight = gw
+                break
+        taste_boost = weight * 0.20  # up to +0.20 for loved genres
+        base_score = quality_base + taste_boost + pop_boost
     else:
         for pref in user_preferences:
             g = pref if isinstance(pref, str) else pref.get("genre", "")
             preferred_genres.append(g.lower())
-        base_score = 0.85 if genre in preferred_genres else 0.60
+        pref_boost = 0.15 if genre in preferred_genres else 0.0
+        base_score = quality_base + pref_boost + pop_boost
 
-    # Adjust for feedback
+    # Feedback adjustment
     for f in user_feedback:
         if f.get("genre", "").lower() == genre:
-            base_score = min(base_score + 0.03, 1.0) if f.get("liked") else max(base_score - 0.05, 0.0)
+            base_score = min(base_score + 0.05, 1.0) if f.get("liked") else max(base_score - 0.08, 0.0)
 
-    # Boost for TMDB popularity
-    popularity = item.get("popularity", 0) or 0
-    base_score = min(base_score + min(popularity / 5000, 0.05), 1.0)
+    base_score = round(min(base_score, 1.0), 2)
 
-    # Reason
+    # Reason string
     if genre in preferred_genres:
         reason = f"Because you love {item.get('genre', 'this genre')}"
+    elif tmdb_score >= 7.5:
+        reason = f"Highly rated {item.get('genre', '')} — {tmdb_score:.1f}/10"
     else:
         reason = f"Trending in {item.get('genre', 'this category')}"
 
-    return round(base_score, 2), reason
+    return base_score, reason
 
 
 async def mood_based_recommendations(user_id: str, mood: str, category: str = None) -> List[Dict]:

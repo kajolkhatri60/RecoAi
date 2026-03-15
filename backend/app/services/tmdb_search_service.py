@@ -3,6 +3,7 @@ TMDB Search Service - fetches real poster and data for a movie title
 """
 import httpx
 import os
+import re
 import logging
 from typing import Dict, Optional
 
@@ -26,8 +27,7 @@ async def search_movie_on_tmdb(query: str, year: int = None) -> Optional[Dict]:
         return None
 
     # Clean query — remove year suffixes like "(2023)" that confuse TMDB
-    import re
-    clean_query = re.sub(r'\s*\(\d{4}\)\s*$', '', query).strip()
+    clean_query = re.sub(r'\s*\(\d{4}\)\s*', '', query).strip()
 
     params = {"api_key": api_key, "query": clean_query, "include_adult": False}
     if year:

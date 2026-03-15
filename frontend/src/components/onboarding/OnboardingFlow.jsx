@@ -1,9 +1,9 @@
-import React, { useState, useContext } from "react";
+import React, { useState, useContext, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "../../context/ThemeContext";
 import { AuthContext } from "../../context/AuthContext";
-import { Film, Music, Book, Plane, Tv, Sparkles, ArrowRight, ArrowLeft, Check, CheckCircle } from "lucide-react";
-import { userAPI } from "../../services/api";
+import { Film, Music, Book, Plane, Tv, Sparkles, ArrowRight, ArrowLeft, Check, CheckCircle, Search, X } from "lucide-react";
+import { userAPI, subscriptionsAPI } from "../../services/api";
 
 const steps = [
   {
@@ -97,12 +97,102 @@ const steps = [
     ]
   },
   {
+    id: "music_prefs",
+    title: "Your Music Taste",
+    subtitle: "Help us find your perfect soundtrack",
+    icon: Music,
+    isMusicStep: true
+  },
+  {
     id: "vibe",
     title: "What's your current vibe?",
     subtitle: "This helps us tune your recommendations right now",
     icon: Sparkles,
     isVibeStep: true
+  },
+  {
+    id: "subscriptions",
+    title: "Your Streaming Platforms",
+    subtitle: "We'll only recommend what you can actually watch",
+    icon: Tv,
+    isSubscriptionStep: true
   }
+];
+
+const SUBSCRIPTION_PLATFORMS = [
+  { id: "netflix",   label: "Netflix",         color: "#E50914", emoji: "🎬" },
+  { id: "prime",     label: "Prime Video",     color: "#00A8E1", emoji: "📦" },
+  { id: "hotstar",   label: "Hotstar",         color: "#1F80E0", emoji: "⭐" },
+  { id: "jiocinema", label: "JioCinema",       color: "#7B2FBE", emoji: "🎥" },
+  { id: "zee5",      label: "Zee5",            color: "#8B2FC9", emoji: "📺" },
+  { id: "appletv",   label: "Apple TV+",       color: "#555555", emoji: "🍎" },
+  { id: "sonyliv",   label: "Sony LIV",        color: "#0057A8", emoji: "📡" },
+  { id: "mubi",      label: "Mubi",            color: "#1A1A1A", emoji: "🎞️" },
+  { id: "youtube",   label: "YouTube Premium", color: "#FF0000", emoji: "▶️" },
+];
+
+const MUSIC_TYPE_OPTIONS = [
+  { id: "pop",        emoji: "🎵", label: "Pop" },
+  { id: "rock",       emoji: "🎸", label: "Rock" },
+  { id: "hiphop",     emoji: "🎤", label: "Hip Hop" },
+  { id: "classical",  emoji: "🎹", label: "Classical" },
+  { id: "jazz",       emoji: "🎺", label: "Jazz" },
+  { id: "electronic", emoji: "🎧", label: "Electronic" },
+  { id: "bollywood",  emoji: "🎶", label: "Bollywood" },
+  { id: "folk",       emoji: "🪗", label: "Folk" },
+  { id: "devotional", emoji: "🙏", label: "Devotional" },
+  { id: "indie",      emoji: "🎼", label: "Indie" },
+  { id: "rb",         emoji: "🎵", label: "R&B" },
+  { id: "metal",      emoji: "🤘", label: "Metal" },
+  { id: "regional",   emoji: "🌍", label: "Regional/World" },
+];
+
+const MUSIC_LANGUAGE_OPTIONS = [
+  { id: "hindi",    emoji: "🇮🇳", label: "Hindi" },
+  { id: "english",  emoji: "🌍", label: "English" },
+  { id: "mixed",    emoji: "🔀", label: "Mixed" },
+  { id: "regional", emoji: "🗺️", label: "Regional" },
+];
+
+const ONBOARDING_ARTIST_GROUPS = [
+  {
+    label: "Pakistani Drama / Shows",
+    artists: ["Rahat Fateh Ali Khan","Atif Aslam","Ali Zafar","Momina Mustehsan","Aima Baig","Asim Azhar"],
+  },
+  {
+    label: "Bollywood / Hindi",
+    artists: [
+      "Anuv Jain","A.P. Dhillon","Arijit Singh","Shreya Ghoshal","Atif Aslam",
+      "Jubin Nautiyal","Neha Kakkar","Sonu Nigam","Kumar Sanu","Udit Narayan",
+      "Lata Mangeshkar","Kishore Kumar","Mohammed Rafi","Asha Bhosle",
+      "Armaan Malik","Darshan Raval","Pritam","A.R. Rahman",
+      "Amit Trivedi","Badshah","Yo Yo Honey Singh","Divine","Raftaar",
+    ],
+  },
+  {
+    label: "South Indian",
+    artists: [
+      "S.P. Balasubrahmanyam","Ilaiyaraaja","Sid Sriram",
+      "Anirudh Ravichander","Devi Sri Prasad","Thaman S","Yuvan Shankar Raja",
+    ],
+  },
+  {
+    label: "International",
+    artists: [
+      "The Weeknd","Drake","Taylor Swift","Ed Sheeran","Billie Eilish",
+      "Post Malone","Kendrick Lamar","Dua Lipa","Harry Styles",
+      "Coldplay","Imagine Dragons","Linkin Park","Eminem","Rihanna",
+      "Bruno Mars","Justin Bieber","Ariana Grande","SZA",
+      "Frank Ocean","Tyler the Creator","Mac Miller","J. Cole","Travis Scott",
+    ],
+  },
+  {
+    label: "Classics",
+    artists: [
+      "Michael Jackson","Elvis Presley","The Beatles","Led Zeppelin",
+      "Pink Floyd","Queen","Bob Dylan","Elton John",
+    ],
+  },
 ];
 
 const moodOptions = [
@@ -125,6 +215,12 @@ export default function OnboardingFlow({ onComplete }) {
   });
   const [mood, setMood] = useState("chill");
   const [energy, setEnergy] = useState(0.5);
+  const [selectedSubscriptions, setSelectedSubscriptions] = useState([]);
+  // Music preferences step
+  const [musicTypes, setMusicTypes] = useState([]);
+  const [favouriteArtists, setFavouriteArtists] = useState([]);
+  const [musicLanguage, setMusicLanguage] = useState("mixed");
+  const [artistSearch, setArtistSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [showCompletion, setShowCompletion] = useState(false);
@@ -133,6 +229,14 @@ export default function OnboardingFlow({ onComplete }) {
 
   const currentStepData = steps[currentStep];
   const progress = ((currentStep + 1) / steps.length) * 100;
+
+  const filteredArtistGroups = useMemo(() => {
+    if (!artistSearch.trim()) return ONBOARDING_ARTIST_GROUPS;
+    const q = artistSearch.toLowerCase();
+    return ONBOARDING_ARTIST_GROUPS
+      .map((g) => ({ ...g, artists: g.artists.filter((a) => a.toLowerCase().includes(q)) }))
+      .filter((g) => g.artists.length > 0);
+  }, [artistSearch]);
 
   const toggleSelection = (category, optionId) => {
     setSelections(prev => {
@@ -215,10 +319,23 @@ export default function OnboardingFlow({ onComplete }) {
         books: selections.books,
         travel: selections.travel,
         mood: mood,
-        energy: energy
+        energy: energy,
+        music_preferences: {
+          music_types: musicTypes,
+          favourite_artists: favouriteArtists,
+          language: musicLanguage,
+        },
       };
 
       await saveTasteVector(tasteData);
+      
+      // Save subscriptions
+      if (selectedSubscriptions.length > 0) {
+        try { await subscriptionsAPI.update(selectedSubscriptions); } catch { /* non-fatal */ }
+      } else {
+        // Flag that subscriptions haven't been set
+        localStorage.setItem("subscriptions_not_set", "true");
+      }
       
       // Show completion screen
       setShowCompletion(true);
@@ -270,7 +387,9 @@ export default function OnboardingFlow({ onComplete }) {
     }
   };
 
-  const canProceed = currentStepData.isVibeStep || selections[currentStepData.id]?.length >= 2;
+  const canProceed = currentStepData.isVibeStep || currentStepData.isSubscriptionStep || currentStepData.isMusicStep
+    ? (currentStepData.isMusicStep ? musicTypes.length >= 1 : true)
+    : selections[currentStepData.id]?.length >= 2;
 
   // Completion Screen
   if (showCompletion) {
@@ -382,8 +501,91 @@ export default function OnboardingFlow({ onComplete }) {
             </motion.p>
           </div>
 
-          {/* Vibe Step Content */}
-          {currentStepData.isVibeStep ? (
+          {/* Music Preferences Step */}
+          {currentStepData.isMusicStep ? (
+            <motion.div key="music-content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }}>
+              {/* Music Types */}
+              <div className="mb-6">
+                <p className={`text-sm font-semibold mb-3 ${isDark ? "text-gray-300" : "text-gray-700"}`}>What kind of music do you love?</p>
+                <div className="flex flex-wrap gap-2">
+                  {MUSIC_TYPE_OPTIONS.map((t) => {
+                    const sel = musicTypes.includes(t.id);
+                    return (
+                      <button key={t.id}
+                        onClick={() => setMusicTypes((prev) => sel ? prev.filter((x) => x !== t.id) : [...prev, t.id])}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border transition-all ${
+                          sel
+                            ? "bg-purple-600/20 border-purple-500/60 text-white"
+                            : isDark ? "bg-gray-800 border-gray-700 text-gray-400 hover:border-gray-600" : "bg-gray-50 border-gray-200 text-gray-600 hover:border-gray-300"
+                        }`}>
+                        <span>{t.emoji}</span>{t.label}
+                        {sel && <Check className="w-3 h-3 ml-0.5 text-purple-400" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {musicTypes.length === 0 && (
+                  <p className="text-xs text-amber-400 mt-2">Select at least 1 to continue</p>
+                )}
+              </div>
+
+              {/* Artist Selector */}
+              <div className="mb-6">
+                <p className={`text-sm font-semibold mb-1 ${isDark ? "text-gray-300" : "text-gray-700"}`}>Your favourite artists</p>
+                <p className={`text-xs mb-3 ${isDark ? "text-gray-500" : "text-gray-400"}`}>Pick any you love — optional</p>
+                <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border mb-3 ${isDark ? "bg-gray-800 border-gray-700" : "bg-gray-50 border-gray-200"}`}>
+                  <Search className="w-4 h-4 text-gray-400 shrink-0" />
+                  <input type="text" value={artistSearch} onChange={(e) => setArtistSearch(e.target.value)}
+                    placeholder="Search artists..."
+                    className={`flex-1 bg-transparent text-sm outline-none ${isDark ? "text-white placeholder-gray-500" : "text-gray-900 placeholder-gray-400"}`} />
+                  {artistSearch && <button onClick={() => setArtistSearch("")}><X className="w-4 h-4 text-gray-400" /></button>}
+                </div>
+                <div className="space-y-3 max-h-48 overflow-y-auto pr-1" style={{ scrollbarWidth: "thin" }}>
+                  {filteredArtistGroups.map((group) => (
+                    <div key={group.label}>
+                      <p className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${isDark ? "text-gray-500" : "text-gray-400"}`}>{group.label}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {group.artists.map((artist) => {
+                          const sel = favouriteArtists.includes(artist);
+                          return (
+                            <button key={artist}
+                              onClick={() => setFavouriteArtists((prev) => sel ? prev.filter((x) => x !== artist) : [...prev, artist])}
+                              className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${
+                                sel
+                                  ? "bg-purple-600/30 border-purple-500/60 text-purple-200"
+                                  : isDark ? "bg-gray-800 border-gray-700 text-gray-400 hover:border-gray-600" : "bg-gray-50 border-gray-200 text-gray-600"
+                              }`}>
+                              {sel && "✓ "}{artist}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {favouriteArtists.length > 0 && (
+                  <p className="text-xs text-purple-400 mt-2">{favouriteArtists.length} artist{favouriteArtists.length > 1 ? "s" : ""} selected</p>
+                )}
+              </div>
+
+              {/* Language */}
+              <div className="mb-6">
+                <p className={`text-sm font-semibold mb-3 ${isDark ? "text-gray-300" : "text-gray-700"}`}>Language preference</p>
+                <div className="flex gap-2 flex-wrap">
+                  {MUSIC_LANGUAGE_OPTIONS.map((l) => (
+                    <button key={l.id} onClick={() => setMusicLanguage(l.id)}
+                      className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition-all ${
+                        musicLanguage === l.id
+                          ? "bg-blue-600/20 border-blue-500/60 text-white"
+                          : isDark ? "bg-gray-800 border-gray-700 text-gray-400" : "bg-gray-50 border-gray-200 text-gray-600"
+                      }`}>
+                      <span>{l.emoji}</span>{l.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          ) : currentStepData.isVibeStep ? (
             <motion.div
               key="vibe-content"
               initial={{ opacity: 0 }}
@@ -447,6 +649,53 @@ export default function OnboardingFlow({ onComplete }) {
                 </div>
               </div>
             </motion.div>
+          ) : currentStepData.isSubscriptionStep ? (
+            /* Subscription Step */
+            <motion.div
+              key="subscription-content"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.3 }}
+              className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8"
+            >
+              {SUBSCRIPTION_PLATFORMS.map((p, index) => {
+                const active = selectedSubscriptions.includes(p.id);
+                return (
+                  <motion.button
+                    key={p.id}
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: 0.3 + index * 0.07 }}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() =>
+                      setSelectedSubscriptions((prev) =>
+                        prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                      )
+                    }
+                    className={`relative p-6 rounded-2xl border text-center transition-all ${
+                      active
+                        ? "border-transparent text-white shadow-lg"
+                        : isDark
+                        ? "bg-gray-800 hover:bg-gray-700 text-gray-300 border-gray-700"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200"
+                    }`}
+                    style={active ? { backgroundColor: p.color + "33", borderColor: p.color } : {}}
+                  >
+                    {active && (
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        className="absolute top-3 right-3 w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold"
+                        style={{ backgroundColor: p.color }}
+                      >✓</motion.div>
+                    )}
+                    <div className="text-3xl mb-2">{p.emoji}</div>
+                    <div className="text-sm font-semibold" style={active ? { color: p.color } : {}}>{p.label}</div>
+                  </motion.button>
+                );
+              })}
+            </motion.div>
           ) : (
             /* Options Grid */
             <motion.div
@@ -494,9 +743,21 @@ export default function OnboardingFlow({ onComplete }) {
 
           {/* Selection Count / Helper Text */}
           <div className="text-center mb-6">
-            {currentStepData.isVibeStep ? (
+            {currentStepData.isMusicStep ? (
+              <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                {musicTypes.length >= 1
+                  ? `${musicTypes.length} genre${musicTypes.length > 1 ? "s" : ""} selected`
+                  : "Select at least 1 music genre to continue"}
+              </p>
+            ) : currentStepData.isVibeStep ? (
               <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                 Choose your current mood and energy level
+              </p>
+            ) : currentStepData.isSubscriptionStep ? (
+              <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                {selectedSubscriptions.length > 0
+                  ? `${selectedSubscriptions.length} platform${selectedSubscriptions.length > 1 ? "s" : ""} selected`
+                  : "Skip if you don't have any subscriptions"}
               </p>
             ) : (
               <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>

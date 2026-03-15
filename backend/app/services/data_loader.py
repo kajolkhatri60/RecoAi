@@ -28,12 +28,15 @@ def enrich_with_platform_links(item: dict, category: str) -> dict:
         if category == "songs":
             track_id = item.get("id", "")
             title = item.get("title", "")
-            artist = item.get("description", "")
-            if track_id:
+            artist = item.get("artist", item.get("description", ""))
+            from urllib.parse import quote
+            search_q = quote(f"{artist} {title}")
+            if track_id and not track_id.startswith("fallback_"):
                 item["platform_link"] = f"https://open.spotify.com/track/{track_id}"
             else:
-                query = f"{artist}+{title}".replace(" ", "+")
-                item["platform_link"] = f"https://open.spotify.com/search/{query}"
+                item["platform_link"] = f"https://open.spotify.com/search/{search_q}"
+            item["spotify_search_url"] = f"https://open.spotify.com/search/{search_q}"
+            item["youtube_search_url"] = f"https://www.youtube.com/results?search_query={search_q}"
             item["platform_name"] = "Spotify"
             item["platform_action"] = "Play on Spotify"
             item["platform_color"] = "#1DB954"
@@ -247,6 +250,8 @@ class KaggleDataLoader:
                         "score": float(row.get('vote_average', row.get('popularity', row.get('rating', 0.8)))),
                         "isbn": str(row.get('isbn', '')),
                         "artist": str(row.get('artist', '')),
+                        "album": str(row.get('album', '')),
+                        "mood_tag": str(row.get('mood_tag', row.get('mood', ''))),
                         "release_date": str(row.get('release_date', '')),
                         "vote_average": float(row.get('vote_average', 0)) if pd.notna(row.get('vote_average', None)) else None,
                         "popularity": float(row.get('popularity', 0)) if pd.notna(row.get('popularity', None)) else None,
@@ -267,3 +272,115 @@ class KaggleDataLoader:
 
 # Global instance
 data_loader = KaggleDataLoader()
+
+# ── Fallback music dataset (used when Kaggle CSV is missing/empty) ──────────
+FALLBACK_MUSIC = [
+    {"title":"Tum Hi Ho","artist":"Arijit Singh","album":"Aashiqui 2","genre":"bollywood","mood_tag":"slow"},
+    {"title":"Kesariya","artist":"Arijit Singh","album":"Brahmastra","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Raataan Lambiyan","artist":"Jubin Nautiyal","album":"Shershaah","genre":"bollywood","mood_tag":"chill"},
+    {"title":"Hawayein","artist":"Arijit Singh","album":"Jab Harry Met Sejal","genre":"bollywood","mood_tag":"chill"},
+    {"title":"Channa Mereya","artist":"Arijit Singh","album":"Ae Dil Hai Mushkil","genre":"bollywood","mood_tag":"slow"},
+    {"title":"Pal","artist":"Arijit Singh","album":"October","genre":"bollywood","mood_tag":"slow"},
+    {"title":"Phir Le Aya Dil","artist":"Arijit Singh","album":"Barfi!","genre":"bollywood","mood_tag":"slow"},
+    {"title":"Galliyan","artist":"Ankit Tiwari","album":"Ek Villain","genre":"bollywood","mood_tag":"slow"},
+    {"title":"Tera Ban Jaunga","artist":"Akhil Sachdeva","album":"Kabir Singh","genre":"bollywood","mood_tag":"slow"},
+    {"title":"Dil Diyan Gallan","artist":"Atif Aslam","album":"Tiger Zinda Hai","genre":"bollywood","mood_tag":"chill"},
+    {"title":"Tere Sang Yaara","artist":"Atif Aslam","album":"Rustom","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Jeene Laga Hoon","artist":"Atif Aslam","album":"Ramaiya Vastavaiya","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Bulleya","artist":"Ali Zafar","album":"Ae Dil Hai Mushkil","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Pehla Nasha","artist":"Udit Narayan","album":"Jo Jeeta Wohi Sikandar","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Tujh Mein Rab Dikhta Hai","artist":"Roop Kumar Rathod","album":"Rab Ne Bana Di Jodi","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Tum Se Hi","artist":"Mohit Chauhan","album":"Jab We Met","genre":"bollywood","mood_tag":"chill"},
+    {"title":"Mann Mera","artist":"Gajendra Verma","album":"Single","genre":"indie","mood_tag":"slow"},
+    {"title":"Ek Villain Title Track","artist":"Ankit Tiwari","album":"Ek Villain","genre":"bollywood","mood_tag":"hype"},
+    {"title":"Jai Ho","artist":"A.R. Rahman","album":"Slumdog Millionaire","genre":"bollywood","mood_tag":"hype"},
+    {"title":"Chaiyya Chaiyya","artist":"Sukhwinder Singh","album":"Dil Se","genre":"bollywood","mood_tag":"hype"},
+    {"title":"Lagaan Title Track","artist":"A.R. Rahman","album":"Lagaan","genre":"bollywood","mood_tag":"inspired"},
+    {"title":"Blinding Lights","artist":"The Weeknd","album":"After Hours","genre":"pop","mood_tag":"hype"},
+    {"title":"Save Your Tears","artist":"The Weeknd","album":"After Hours","genre":"pop","mood_tag":"slow"},
+    {"title":"Levitating","artist":"Dua Lipa","album":"Future Nostalgia","genre":"pop","mood_tag":"hype"},
+    {"title":"Shape of You","artist":"Ed Sheeran","album":"÷","genre":"pop","mood_tag":"chill"},
+    {"title":"As It Was","artist":"Harry Styles","album":"Harry's House","genre":"pop","mood_tag":"inspired"},
+    {"title":"Watermelon Sugar","artist":"Harry Styles","album":"Fine Line","genre":"pop","mood_tag":"hype"},
+    {"title":"Anti-Hero","artist":"Taylor Swift","album":"Midnights","genre":"pop","mood_tag":"chill"},
+    {"title":"All Too Well","artist":"Taylor Swift","album":"Red (Taylor's Version)","genre":"pop","mood_tag":"slow"},
+    {"title":"Flowers","artist":"Miley Cyrus","album":"Endless Summer Vacation","genre":"pop","mood_tag":"inspired"},
+    {"title":"Peaches","artist":"Justin Bieber","album":"Justice","genre":"pop","mood_tag":"chill"},
+    {"title":"Ghost","artist":"Justin Bieber","album":"Justice","genre":"pop","mood_tag":"slow"},
+    {"title":"Stay","artist":"The Kid LAROI","album":"F*CK LOVE 3","genre":"pop","mood_tag":"slow"},
+    {"title":"drivers license","artist":"Olivia Rodrigo","album":"SOUR","genre":"pop","mood_tag":"slow"},
+    {"title":"good 4 u","artist":"Olivia Rodrigo","album":"SOUR","genre":"pop","mood_tag":"hype"},
+    {"title":"Sunflower","artist":"Post Malone","album":"Spider-Man: Into the Spider-Verse","genre":"pop","mood_tag":"chill"},
+    {"title":"Heat Waves","artist":"Glass Animals","album":"Dreamland","genre":"indie","mood_tag":"chill"},
+    {"title":"Bad Guy","artist":"Billie Eilish","album":"When We All Fall Asleep","genre":"pop","mood_tag":"chill"},
+    {"title":"Happier","artist":"Marshmello ft. Bastille","album":"Joytime III","genre":"electronic","mood_tag":"inspired"},
+    {"title":"Señorita","artist":"Shawn Mendes & Camila Cabello","album":"Single","genre":"pop","mood_tag":"chill"},
+    {"title":"Dynamite","artist":"BTS","album":"BE","genre":"kpop","mood_tag":"hype"},
+    {"title":"Calm Down","artist":"Rema & Selena Gomez","album":"Rave & Roses","genre":"afrobeats","mood_tag":"chill"},
+    {"title":"Unholy","artist":"Sam Smith ft. Kim Petras","album":"Gloria","genre":"pop","mood_tag":"hype"},
+    {"title":"Industry Baby","artist":"Lil Nas X ft. Jack Harlow","album":"Montero","genre":"hiphop","mood_tag":"hype"},
+    {"title":"Montero","artist":"Lil Nas X","album":"Montero","genre":"hiphop","mood_tag":"hype"},
+    {"title":"Believer","artist":"Imagine Dragons","album":"Evolve","genre":"rock","mood_tag":"hype"},
+    {"title":"Lonely","artist":"Justin Bieber & benny blanco","album":"Single","genre":"pop","mood_tag":"slow"},
+    {"title":"Shakira BZRP Music Session","artist":"Bizarrap & Shakira","album":"Single","genre":"pop","mood_tag":"hype"},
+    {"title":"Arijit Medley","artist":"Arijit Singh","album":"Best Of","genre":"bollywood","mood_tag":"chill"},
+    {"title":"Tere Bina","artist":"A.R. Rahman","album":"Guru","genre":"bollywood","mood_tag":"slow"},
+]
+
+
+def get_music_fallback(mood_filter: str = None, search_q: str = None, search_type: str = "artist") -> List[Dict]:
+    """Return fallback music dataset with optional mood/search filtering"""
+    import random
+    items = list(FALLBACK_MUSIC)
+
+    if mood_filter and mood_filter in ("hype", "chill", "slow", "inspired"):
+        items = [i for i in items if i.get("mood_tag") == mood_filter]
+
+    if search_q:
+        q = search_q.lower()
+        if search_type == "artist":
+            items = [i for i in FALLBACK_MUSIC if q in i.get("artist", "").lower()]
+        elif search_type == "song":
+            items = [i for i in FALLBACK_MUSIC if q in i.get("title", "").lower()]
+        elif search_type == "album":
+            items = [i for i in FALLBACK_MUSIC if q in i.get("album", "").lower()]
+        elif search_type == "mood":
+            items = [i for i in FALLBACK_MUSIC if q in i.get("mood_tag", "").lower()]
+        else:
+            items = [i for i in FALLBACK_MUSIC if
+                     q in i.get("title", "").lower() or
+                     q in i.get("artist", "").lower() or
+                     q in i.get("album", "").lower()]
+
+    result = []
+    for i, track in enumerate(items):
+        artist = track.get("artist", "")
+        title = track.get("title", "")
+        genre = track.get("genre", "pop")
+        from urllib.parse import quote
+        search_q = quote(f"{artist} {title}")
+        # Vary scores by genre + index so no two cards show the same %
+        if genre == "bollywood":
+            base = 0.72
+        elif genre in ("pop", "rock", "hiphop"):
+            base = 0.67
+        elif genre in ("indie", "electronic", "afrobeats", "kpop"):
+            base = 0.60
+        else:
+            base = 0.63
+        score = round(min(base + (i % 7) * 0.03, 0.95), 2)
+        result.append({
+            "id": f"fallback_{i}",
+            "title": title,
+            "artist": artist,
+            "album": track.get("album", ""),
+            "genre": genre,
+            "mood_tag": track.get("mood_tag", "chill"),
+            "score": score,
+            "poster_url": None,
+            "spotify_search_url": f"https://open.spotify.com/search/{search_q}",
+            "youtube_search_url": f"https://www.youtube.com/results?search_query={search_q}",
+            "platform_link": f"https://open.spotify.com/search/{search_q}",
+            "platform_name": "Spotify",
+        })
+    return result

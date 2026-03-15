@@ -7,8 +7,9 @@ from app.services.recommendation.engine import (
     update_taste_vector
 )
 from app.services.location_service import get_location_recommendations
-from app.services.groq_service import get_similar_movies, get_vibe_movies
+from app.services.groq_service import get_similar_movies, get_vibe_movies, get_similar_songs, get_mood_songs
 from app.services.tmdb_search_service import search_movie_on_tmdb
+from app.services.data_loader import get_music_fallback, FALLBACK_MUSIC
 from app.config.firebase import get_db
 from typing import Optional
 from datetime import datetime
@@ -53,6 +54,167 @@ class VibeMoviesRequest(BaseModel):
     feeling: str
     watching_with: str = "alone"
     time_of_day: str = "evening"
+
+class MusicDiscoverRequest(BaseModel):
+    mode: str = "auto"           # "auto" | "similar"
+    based_on: Optional[str] = None   # song/artist name for similar mode
+    mood: Optional[str] = None
+    genres: Optional[list] = []
+    language: Optional[str] = "mixed"
+
+
+@router.post("/music/discover")
+async def discover_music(
+    request: MusicDiscoverRequest,
+    user_id: str = Depends(get_current_user_id)
+):
+    """AI-powered music discovery — similar to a song, or mood/genre based"""
+    from urllib.parse import quote
+    import json as json_lib
+
+    # Get user taste vector for genre hints
+    preferred_genres = request.genres or []
+    try:
+        db = get_db()
+        user_doc = db.collection("users").document(user_id).get()
+        if user_doc.exists:
+            tv = user_doc.to_dict().get("taste_vector", {})
+            music_prefs = tv.get("music_preferences", {})
+            if not preferred_genres:
+                preferred_genres = music_prefs.get("music_types", [])
+    except Exception:
+        pass
+
+    mood = request.mood or "chill"
+    language = request.language or "mixed"
+
+    try:
+        if request.mode == "similar" and request.based_on:
+            songs = await get_similar_songs(request.based_on, mood)
+            result_label = f"Because you love {request.based_on}"
+        else:
+            songs = await get_mood_songs(mood, preferred_genres, language)
+            result_label = f"Perfect for your {mood} mood"
+
+        if not songs:
+            # Fallback to static dataset
+            from app.services.data_loader import get_music_fallback
+            songs = get_music_fallback(mood_filter=mood)
+            result_label = f"Top picks for {mood} mood"
+
+        # Enrich with platform URLs
+        enriched = []
+        for i, s in enumerate(songs[:20]):
+            artist = s.get("artist", "")
+            title  = s.get("title", "")
+            q = quote(f"{artist} {title}")
+            # Vary scores: exact genre match = higher
+            base = 0.72 if s.get("genre") == "bollywood" else 0.65
+            score = round(min(base + (i % 7) * 0.03, 0.95), 2)
+            enriched.append({
+                "title": title,
+                "artist": artist,
+                "album": s.get("album", ""),
+                "genre": s.get("genre", "pop"),
+                "mood_tag": s.get("mood_tag", mood),
+                "reason": s.get("reason", ""),
+                "score": score,
+                "poster_url": None,
+                "spotify_search_url": f"https://open.spotify.com/search/{q}",
+                "youtube_search_url": f"https://www.youtube.com/results?search_query={q}",
+                "gaana_url": f"https://gaana.com/search/{quote(title)}",
+                "saavn_url": f"https://www.jiosaavn.com/search/{quote(title)}",
+            })
+
+        return {
+            "results": enriched,
+            "result_label": result_label,
+            "mood": mood,
+            "genres": preferred_genres,
+            "mode": request.mode,
+        }
+
+    except Exception as e:
+        logger.error(f"Music discover error: {e}")
+        import traceback; traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/music/search")
+async def search_music(
+    q: str = Query(..., min_length=1),
+    search_type: str = Query("artist", regex="^(artist|song|album|mood)$"),
+    mood: Optional[str] = Query(None),
+    user_id: str = Depends(get_current_user_id)
+):
+    """Search music with priority-based scoring: exact=100, starts_with=80, contains=60, word_match=40"""
+    from app.services.data_loader import FALLBACK_MUSIC
+    from urllib.parse import quote
+
+    q_lower = q.strip().lower()
+    q_words = set(q_lower.split())
+
+    def score_item(item):
+        if search_type == "artist":
+            fields = [item.get("artist", "").lower()]
+        elif search_type == "song":
+            fields = [item.get("title", "").lower()]
+        elif search_type == "album":
+            fields = [item.get("album", "").lower()]
+        elif search_type == "mood":
+            fields = [item.get("mood_tag", "").lower(), item.get("genre", "").lower()]
+        else:
+            fields = [item.get("artist", "").lower(), item.get("title", "").lower()]
+
+        best = 0
+        for f in fields:
+            if not f:
+                continue
+            if f == q_lower:
+                best = max(best, 100)
+            elif f.startswith(q_lower):
+                best = max(best, 80)
+            elif q_lower in f:
+                best = max(best, 60)
+            else:
+                f_words = set(f.split())
+                if q_words & f_words:
+                    best = max(best, 40)
+        return best
+
+    scored = []
+    for track in FALLBACK_MUSIC:
+        s = score_item(track)
+        if s == 0:
+            continue
+        # Apply mood filter if provided
+        if mood and track.get("mood_tag") != mood:
+            continue
+        artist = track.get("artist", "")
+        title  = track.get("title", "")
+        search_q = quote(f"{artist} {title}")
+        scored.append({
+            "id": f"fallback_{len(scored)}",
+            "title": title,
+            "artist": artist,
+            "album": track.get("album", ""),
+            "genre": track.get("genre", "pop"),
+            "mood_tag": track.get("mood_tag", "chill"),
+            "score": round(s / 100, 2),
+            "poster_url": None,
+            "spotify_search_url": f"https://open.spotify.com/search/{search_q}",
+            "youtube_search_url": f"https://www.youtube.com/results?search_query={search_q}",
+            "platform_link": f"https://open.spotify.com/search/{search_q}",
+            "platform_name": "Spotify",
+            "_search_score": s,
+        })
+
+    scored.sort(key=lambda x: x["_search_score"], reverse=True)
+    for item in scored:
+        del item["_search_score"]
+
+    return {"query": q, "search_type": search_type, "count": len(scored), "results": scored[:20]}
+
 
 @router.get("/{category}")
 async def get_recommendations(

@@ -4,12 +4,29 @@ TMDB API Service - Fixed version
 import httpx
 import os
 import logging
+import time
 from typing import List, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
+TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280"
+
+# Simple in-memory cache: key → (timestamp, data)
+_cache: Dict[str, tuple] = {}
+_CACHE_TTL = 600  # 10 minutes
+
+
+def _cache_get(key: str):
+    entry = _cache.get(key)
+    if entry and (time.time() - entry[0]) < _CACHE_TTL:
+        return entry[1]
+    return None
+
+
+def _cache_set(key: str, data):
+    _cache[key] = (time.time(), data)
 
 TMDB_GENRE_MAP = {
     "Action": 28, "Adventure": 12, "Animation": 16,
@@ -44,6 +61,12 @@ async def fetch_movies_by_genre(genres: List[str], language: str = None) -> List
         if gid:
             genre_ids.append(str(gid))
 
+    cache_key = f"genre:{'_'.join(sorted(genres))}:{language or 'any'}"
+    cached = _cache_get(cache_key)
+    if cached:
+        logger.info(f"TMDB cache hit for genres {genres}")
+        return cached
+
     params = {
         "api_key": api_key,
         "sort_by": "popularity.desc",
@@ -63,6 +86,7 @@ async def fetch_movies_by_genre(genres: List[str], language: str = None) -> List
             results = resp.json().get("results", [])
             movies = [m for m in (process_movie(r) for r in results) if m]
             logger.info(f"TMDB returned {len(movies)} movies for genres {genres}")
+            _cache_set(cache_key, movies)
             return movies
     except Exception as e:
         logger.error(f"TMDB fetch_movies_by_genre error: {e}")
@@ -75,6 +99,12 @@ async def fetch_trending_movies() -> List[Dict]:
         logger.error("TMDB_API_KEY is empty")
         return []
 
+    cache_key = "trending:week"
+    cached = _cache_get(cache_key)
+    if cached:
+        logger.info("TMDB cache hit for trending")
+        return cached
+
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(
@@ -85,6 +115,7 @@ async def fetch_trending_movies() -> List[Dict]:
             results = resp.json().get("results", [])
             movies = [m for m in (process_movie(r) for r in results) if m]
             logger.info(f"TMDB trending returned {len(movies)} movies")
+            _cache_set(cache_key, movies)
             return movies
     except Exception as e:
         logger.error(f"TMDB fetch_trending_movies error: {e}")
@@ -99,6 +130,7 @@ def process_movie(movie: dict) -> Optional[Dict]:
 
         tmdb_id = movie.get("id", "")
         poster_path = movie.get("poster_path", "")
+        backdrop_path = movie.get("backdrop_path", "")
         overview = movie.get("overview", "No description available")
         vote_average = movie.get("vote_average", 0)
         popularity = movie.get("popularity", 0)
@@ -118,6 +150,7 @@ def process_movie(movie: dict) -> Optional[Dict]:
             "popularity": popularity,
             "vote_average": vote_average,
             "poster_url": f"{TMDB_IMAGE_BASE}{poster_path}" if poster_path else None,
+            "backdrop_url": f"{TMDB_BACKDROP_BASE}{backdrop_path}" if backdrop_path else None,
             "platform_link": f"https://www.netflix.com/search?q={title.replace(' ', '+')}",
             "platform_name": "Netflix",
             "platform_action": "Search on Netflix",
